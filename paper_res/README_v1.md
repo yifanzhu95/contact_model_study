@@ -4,7 +4,7 @@ The following files are additions. The original plotting script, plots and manus
 
 - `paper_res/plots/contact_param_sweep_v1.pdf`: approved compact 2x2 contact sweep, with uniform thin pure-white rectangular outlines overlaid with fine black dashes at nominal settings.
 - `paper_res/plots/period_sweep_heatmaps_v1.pdf`: approved 5x2 Sync/Async heatmaps, with the existing manuscript plus/minus values and Sync AUC below minimum cost in the left panels.
-- `experiments/plot_paper_results_v1.py`: entry point for both figures.
+- `experiments/plot_paper_results_v1.py`: entry point for the approved figures.
 - `experiments/paper_figures_v1/`: versioned rendering modules and pinned plotting dependencies.
 - `paper_res/figure_sources_v1/`: audited contact-sweep values, period-sweep audit and preserved manuscript uncertainty displays.
 
@@ -17,7 +17,11 @@ python -m pip install -r experiments/paper_figures_v1/requirements_v1.txt
 python experiments/plot_paper_results_v1.py --output-dir /tmp/paper-figures-v1
 ```
 
-The output directory receives the two PDFs, PNG previews, provenance manifests and caption notes. Use `--figure contact` or `--figure period` for one figure. The default output directory is `paper_res/plots`; existing v1 outputs require `--overwrite`. The script never overwrites original unversioned figures.
+The output directory receives PDFs, PNG previews, provenance manifests and caption notes. Use `--figure contact`, `--figure period`, or `--figure regret` for one approved figure. The default output directory is `paper_res/plots`; existing v1 outputs require `--overwrite`. The script never overwrites original unversioned figures.
+
+The approved Figure 3 addition is `plots/regret_summary_T0.1_v1.pdf`, with shared
+horizontal column headings and horizontal object row labels. Its standalone
+renderer and data definitions are described in [README_regret_summary_v1.md](README_regret_summary_v1.md).
 
 ## Data and interpretation
 

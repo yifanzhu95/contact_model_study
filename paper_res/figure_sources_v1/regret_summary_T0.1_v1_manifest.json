@@ -1,0 +1,22 @@
+{
+  "stem": "regret_summary_T0.1_v1",
+  "size_mm": [
+    179.99999999998556,
+    132.0000000000153
+  ],
+  "plotted": 108,
+  "fonts": [
+    "/KAQENC+LiberationSerif"
+  ],
+  "pdf_sha256": "7f826ee0f871db3cd75ad920cee8c5f415e83c3d301b6741fdf8e7678088507a",
+  "source_sha256": "7ff8e933ca925f74697bb51cb72d5e1b8ed13719e8be4403666aa425ea0b5d55",
+  "checks": {
+    "text_clipping": "passed",
+    "text_overlap": "passed",
+    "pdf_size": "passed",
+    "font_embedding": "passed"
+  },
+  "visual_review": "passed: actual PDF rasterization inspected; horizontal shared metric headings, horizontal object row labels, no clipping/overlap",
+  "preview_revision": "horizontal-labels-v2",
+  "data_changed": false
+}
