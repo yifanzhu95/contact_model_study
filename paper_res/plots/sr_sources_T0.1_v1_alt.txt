@@ -1,1 +1,0 @@
-Four panels: Cube MPC upper left, Cube RL upper right, Ball MPC lower left and Duck MPC lower right. Each subgroup reserves left/middle/right slots for Own-model/Kamino/Hardware. RL own-model uses explicitly labelled training statistics. Marker shapes preserve the geometry convention in Figure 3. Missing values appear as dashes in a separate below-axis strip.
