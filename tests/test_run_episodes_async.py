@@ -45,7 +45,10 @@ def deterministic_plan(monkeypatch):
         self._setCommandBase(q, u)
         self.last_plan_start = {**self.SaveState(), "last_action_seq": None, "last_plan_ok": False}
         H, nu = self.horizon, self.nu
-        mean = 0.02 * np.sin(np.outer(np.arange(1, H + 1), np.arange(nu)) + 50 * q[0])
+        # Around the planner's reset seed: u0 under "absolute" (a mean near 0
+        # would open the hand and drop the cube within a few steps), 0 otherwise.
+        base = 0.0 if self._reset_mean is None else self._reset_mean
+        mean = base + 0.02 * np.sin(np.outer(np.arange(1, H + 1), np.arange(nu)) + 50 * q[0])
         self.U_wp.assign(mean.astype(np.float32))
         self.last_plan_ok = True
         return self._result(self._extractAction(), np.zeros(nu, dtype=np.float32))
@@ -68,8 +71,11 @@ def test_zero_latency_is_the_synchronous_driver(tmp_path, mode, deterministic_pl
 def test_tape_plays_the_next_row_while_the_planner_is_busy(tmp_path):
     # 48 ms latency = 3 control steps: plan i starts at tick 3i and is played,
     # rows 0, 1, 2, over ticks 3i+3 .. 3i+5. Absolute control: the command is the row.
+    # Warm start "hold": BASE's "shift" zeroes the rows it shifts in, and under
+    # "absolute" control a zero row commands the open hand, which (since joint
+    # damping 0.03) drops the cube before tick 30.
     e = run(drv_async.main, tmp_path, "--steps", "30", "--control-mode", "absolute",
-            "--plan-latency-ms", "48", "--executor", "tape")
+            "--plan-latency-ms", "48", "--executor", "tape", "--warm-start", "hold")
     s = e.summary
     assert s["finish_reason"] == "timeout" and len(e) == 30
     assert s["held_ticks"] == 3 and s["n_plans"] == 10 and s["stale_ticks"] == 18

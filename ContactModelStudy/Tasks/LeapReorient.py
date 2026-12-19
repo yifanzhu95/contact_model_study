@@ -7,8 +7,9 @@ only what differs per object — its name, where it starts, where it should go,
 and its cost weights — through ``objectParams``.
 
 Ported from ``contact_study/tasks/grasp_reorient.py``. The cost is a faithful
-translation of ``grasp_reorient_cost_wp``, including two quirks preserved
-deliberately rather than tidied up; see ``COST_WEIGHT_KEYS`` and ``calcCosts``.
+translation of ``grasp_reorient_cost_wp``, including one quirk preserved
+deliberately rather than tidied up (see ``COST_WEIGHT_KEYS`` and ``calcCosts``),
+plus a servo-force penalty (``w_ctrl``) the old cost did not have.
 Success and failure reproduce the old ``is_success`` / ``has_failed``. Goal
 sampling keeps the old ten difficulty levels but draws every goal as a rotation
 of the *current* goal; see ``GOAL_DIFFICULTIES``.
@@ -68,10 +69,14 @@ _OLD_CAM_QUAT = matToQuat(np.column_stack([_old_right, _old_up, -_old_forward]))
 # adds it to the cost, while weights[4] — the slot named w_velo — scales
 # `c_pos`. That is carried over verbatim: renaming the key would silently
 # change what every tuned weight set in the study means. See calcCosts.
+#
+# "w_ctrl" (added 2026-12-19) scales the squared servo force; it goes last so
+# that every older weight keeps its index.
 COST_WEIGHT_KEYS = (
     "w_quat", "w_pos_x", "w_pos_y", "w_pos_z", "w_velo", "w_contact",
     "w_joint", "w_joint_velo", "w_fallen",
     "w_quat_term", "w_pos_term", "w_fallen_term",
+    "w_ctrl",
 )
 
 
@@ -244,6 +249,7 @@ class LeapReorient(TaskBase):
         self._indices = None
         self._goal = None
         self._weights = None
+        self._actuators = None
         self._gpu = None
         # Output buffers handed back when a caller passes no `out`, keyed by
         # (kind, N, device) so one task can serve simulators of several sizes.
@@ -381,6 +387,51 @@ class LeapReorient(TaskBase):
                 *tips,
             ], dtype=np.int32)
         return self._indices
+
+    @property
+    def actuators(self) -> np.ndarray:
+        """``(nu, 6)`` float32 rows ``[qpos_adr, dof_adr, gain, bias0, bias1, bias2]``.
+
+        Each actuator's force is MuJoCo's affine
+        ``gain * ctrl + bias0 + bias1 * q + bias2 * q_dot`` on its joint; for a
+        position servo, ``kp * (ctrl - q) - kv * q_dot``. The cost's servo-force
+        term (``w_ctrl``) evaluates it from the device state.
+
+        Raises:
+            ValueError: If an actuator does not drive a hinge or slide joint, or
+                its gain or bias is not affine in ``ctrl``, ``q`` and ``q_dot``.
+        """
+        if self._actuators is None:
+            import mujoco
+
+            mjm = self.mjm
+            rows = []
+            for a in range(mjm.nu):
+                name = mujoco.mj_id2name(mjm, mujoco.mjtObj.mjOBJ_ACTUATOR, a)
+                if int(mjm.actuator_trntype[a]) != int(mujoco.mjtTrn.mjTRN_JOINT):
+                    raise ValueError(f"actuator {name!r} does not use a joint transmission")
+                j = int(mjm.actuator_trnid[a, 0])
+                if int(mjm.jnt_type[j]) not in (int(mujoco.mjtJoint.mjJNT_HINGE), int(mujoco.mjtJoint.mjJNT_SLIDE)):
+                    raise ValueError(f"actuator {name!r} drives a joint that is not a hinge or slide")
+                affine = int(mjm.actuator_biastype[a]) == int(mujoco.mjtBias.mjBIAS_AFFINE)
+                if (int(mjm.actuator_gaintype[a]) != int(mujoco.mjtGain.mjGAIN_FIXED)
+                        or int(mjm.actuator_biastype[a]) not in (int(mujoco.mjtBias.mjBIAS_NONE),
+                                                                 int(mujoco.mjtBias.mjBIAS_AFFINE))
+                        or int(mjm.actuator_dyntype[a]) != int(mujoco.mjtDyn.mjDYN_NONE)
+                        or abs(mjm.actuator_gear[a, 0] - 1.0) > 1e-12):
+                    raise ValueError(f"actuator {name!r} is not a plain affine servo "
+                                     f"(fixed gain, affine bias, no dynamics, gear 1)")
+                bias = mjm.actuator_biasprm[a, :3] if affine else np.zeros(3)
+                rows.append([mjm.jnt_qposadr[j], mjm.jnt_dofadr[j],
+                             mjm.actuator_gainprm[a, 0], *bias])
+            self._actuators = np.array(rows, dtype=np.float32).reshape(mjm.nu, 6)
+        return self._actuators
+
+    def servoForces(self, q: np.ndarray, q_dot: np.ndarray, u: np.ndarray) -> np.ndarray:
+        """Each actuator's force at one state and command, as the cost computes it."""
+        a = self.actuators.astype(float)
+        qa, da = a[:, 0].astype(int), a[:, 1].astype(int)
+        return a[:, 2] * np.asarray(u, float) + a[:, 3] + a[:, 4] * q[qa] + a[:, 5] * q_dot[da]
 
     @property
     def goal(self) -> np.ndarray:
@@ -642,13 +693,18 @@ class LeapReorient(TaskBase):
         ``c_joint_v``  squared hand joint velocity
         ``c_contact``  summed distance from the object to each of 4 fingertips
         ``fallen``     1 when the object is below ``fallen_z``
+        ``c_ctrl``     ``Σ τ_a²``, the squared servo force of every actuator,
+                       ``τ = kp (ctrl - q) - kv q_dot`` for the position servos
+                       (see ``actuators``); scaled by ``w_ctrl``. Not in the
+                       old kernel, which took ``ctrl`` and never used it.
         =============  ==========================================================
 
-        Two faithfully-preserved quirks:
+        The terminal cost is ``w_quat_term * c_quat + w_pos_term * c_pos +
+        w_fallen_term * fallen``.
 
-        1. **Controls are not read.** The old kernel takes ``ctrl`` and never
-           uses it — this cost does not penalize control effort.
-        2. **``w_velo`` scales position, not velocity.** The object-velocity
+        One faithfully-preserved quirk:
+
+        **``w_velo`` scales position, not velocity.** The object-velocity
            term is computed in the old kernel and then dropped, while
            ``weights[4]`` multiplies ``c_pos``. Reproduced as-is: every tuned
            weight set in the study was fitted against this behaviour.
@@ -677,8 +733,8 @@ class LeapReorient(TaskBase):
         wp.launch(
             _leap_reorient_cost_kernel,
             dim=n,
-            inputs=[state.qpos, state.qvel, state.site_xpos, g["goal"], g["indices"],
-                    g["weights"], 1 if terminal else 0],
+            inputs=[state.qpos, state.qvel, state.ctrl, state.site_xpos, g["goal"],
+                    g["indices"], g["weights"], g["actuators"], 1 if terminal else 0],
             outputs=[out],
         )
         return out
@@ -808,6 +864,7 @@ class LeapReorient(TaskBase):
                 "goal": wp.array(self.goal, dtype=wp.float32, device=device),
                 "indices": wp.array(self.indices, dtype=wp.int32, device=device),
                 "weights": wp.array(self.weights, dtype=wp.float32, device=device),
+                "actuators": wp.array(self.actuators, dtype=wp.float32, device=device),
             }
         return self._gpu
 
@@ -827,10 +884,12 @@ try:
     def _leap_reorient_cost_kernel(
         qpos: wp.array2d(dtype=float),          # (N, nq)
         qvel: wp.array2d(dtype=float),          # (N, nv)
+        ctrl: wp.array2d(dtype=float),          # (N, nu)
         site_xpos: wp.array2d(dtype=wp.vec3),   # (N, nsite)
         goal: wp.array(dtype=float),
         indices: wp.array(dtype=int),
         weights: wp.array(dtype=float),
+        actuators: wp.array2d(dtype=float),     # (nu, 6), see LeapReorient.actuators
         terminal: int,
         out: wp.array(dtype=float),             # (N,)
     ):
@@ -873,6 +932,14 @@ try:
         if qpos[n, obj_q + 2] < goal[7 + n_manip]:
             fallen = 1.0
 
+        # Squared servo force: gain * ctrl + bias0 + bias1 * q + bias2 * q_dot.
+        c_ctrl = float(0.0)
+        for a in range(actuators.shape[0]):
+            tau = (actuators[a, 2] * ctrl[n, a] + actuators[a, 3]
+                   + actuators[a, 4] * qpos[n, int(actuators[a, 0])]
+                   + actuators[a, 5] * qvel[n, int(actuators[a, 1])])
+            c_ctrl += tau * tau
+
         if terminal == 1:
             out[n] = weights[9] * c_quat + weights[10] * c_pos + weights[11] * fallen
         else:
@@ -884,6 +951,7 @@ try:
                 + weights[6] * c_joint
                 + weights[7] * c_joint_velo
                 + weights[8] * fallen
+                + weights[12] * c_ctrl
             )
 
     @wp.kernel

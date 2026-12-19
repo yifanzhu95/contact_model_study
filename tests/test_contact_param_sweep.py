@@ -54,7 +54,7 @@ def test_the_nominal_is_the_cells_own_model():
     task, ov = rollout("M3")
     assert cps.nominalParams("mujoco_soft", task, ov) == cps.sceneSolref(task.getModelPath())
     assert cps.nominalParams("M3", task, ov) == task.contactParams("M3")       # the task's tuning
-    assert cps.nominalParams("M4", task, ov) == {"relaxation": 2.5, "contact_compliance": 0.0, "xpbd_iterations": 2}
+    assert cps.nominalParams("M4", task, ov) == {"relaxation": 2.5, "contact_compliance": 1e-4, "xpbd_iterations": 2}
 
 
 def test_values_and_multipliers_replace_the_defaults():

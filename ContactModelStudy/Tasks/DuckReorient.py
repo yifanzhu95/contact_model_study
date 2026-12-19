@@ -135,6 +135,7 @@ class DuckReorient(LeapReorient):
                 "w_quat_term":    39.5931,#145.812,
                 "w_pos_term":     1000.0,#500.0,
                 "w_fallen_term":  0.0,
+                "w_ctrl":         5.0,        # squared servo force (N·m)²; added 2026-12-19, untuned
             },
         }
 

@@ -47,7 +47,7 @@ Search space:
 
 * ``opt_weights``: the weights to search, ``"w_quat:1:50 w_contact:0.1:100"``.
   A bare name searches x/4 to x4 around the object's own value. ``none`` pins
-  every weight. Blank: the old study's nine weights and bounds, each widened if
+  every weight. Blank: the old study's nine weights and bounds, plus ``w_ctrl``, each widened if
   needed to contain the object's own value.
 * ``temperature_range`` / ``noise_sigma_range``: ``"lo hi"``. Blank pins it to
   the ``temperature`` / ``noise_sigma`` column, or the driver default.
@@ -124,6 +124,7 @@ DEFAULT_OPT_WEIGHTS = {
     "w_quat": (0.01, 100.0), "w_pos_x": (0.01, 100.0), "w_pos_y": (0.01, 100.0),
     "w_pos_z": (0.01, 100.0), "w_contact": (0.01, 100.0), "w_joint": (0.01, 100.0),
     "w_fallen": (10.0, 500.0), "w_quat_term": (10.0, 1000.0), "w_pos_term": (10.0, 1000.0),
+    "w_ctrl": (0.01, 100.0),          # servo-force penalty, added 2026-12-19
 }
 #: A bare weight name searches [default / BOUND_SCALE, default * BOUND_SCALE].
 BOUND_SCALE = 4.0
@@ -315,8 +316,8 @@ def parseWeightSpecs(raw: str | None, defaults: dict[str, float]) -> list[Dim]:
     if raw is None:
         # The old space, widened where the object's own value lies outside it,
         # so the defaults seed is always a legal point.
-        return [Dim(n, min(lo, defaults[n]), max(hi, defaults[n])) if defaults[n] > 0 else Dim(n, lo, hi)
-                for n, (lo, hi) in DEFAULT_OPT_WEIGHTS.items()]
+        return [Dim(n, min(lo, defaults[n]), max(hi, defaults[n])) if defaults.get(n, 0.0) > 0
+                else Dim(n, lo, hi) for n, (lo, hi) in DEFAULT_OPT_WEIGHTS.items()]
     if raw.strip().lower() == "none":
         return []
     dims, seen = [], set()

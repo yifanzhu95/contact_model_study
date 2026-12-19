@@ -105,7 +105,7 @@ def _old_pinocchio():
     jc = [old.PinocchioJointChannel(mjm.joint(j).name, int(mjm.jnt_qposadr[j]), int(mjm.jnt_dofadr[j]))
           for j in range(16)]
     names = [mjm.joint(int(mjm.actuator(a).trnid[0])).name for a in range(16)]
-    pid = old.PinocchioPdActuation(ctrl_joint_names=names, kp=3.0, armature=0.001, kd=0.31)
+    pid = old.PinocchioPdActuation(ctrl_joint_names=names, kp=3.0, armature=0.001, kd=0.04)
     return old.PinocchioSimulator(
         EVAL_CUBE, types.SimpleNamespace(timestep=DT, cam_fps=30), 23, 22, pid, jc,
         [old.PinocchioFreeBodyChannel("obj_joint", 16, 16)], old.PinocchioContactConfig(),
@@ -236,4 +236,10 @@ def test_hand_tracks_mujoco_in_free_space(three_sims, name, cube_initial):
             s.Step(1)
             out.append(s.GetState()[0][:16])
         traj[key] = np.array(out)
-    assert np.abs(traj[name] - traj["mujoco"]).max() < 0.01
+    err = np.abs(traj[name] - traj["mujoco"])
+    # With joint damping 0.03 (since 2026-12-19) the thumb (th_axl, which starts
+    # off its command) rings for ~0.3 s, and through that transient the
+    # integrators part by up to 0.022 rad (Drake, at t = 55 ms; 0.006 rad at a
+    # 0.5 ms step). After it they agree to ~0.0015 rad.
+    assert err.max() < 0.03
+    assert err[int(0.3 / DT):].max() < 0.005

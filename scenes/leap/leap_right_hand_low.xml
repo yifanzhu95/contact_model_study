@@ -95,25 +95,22 @@ Naming Conventions
 
     <!-- actuator defaults -->
     <position kp="3.0" kv="0.01" />
-    <!-- Joint damping + rotor inertia, MIRRORED by _JOINT_DAMPING / _ARMATURE in
-    contact_study/tasks/grasp_reorient.py — keep the two in sync.
-      damping: Pinocchio's aba ignores model.damping entirely, so its PD applies
-        kd = _JOINT_DAMPING + _PID_KD = 0.31 directly. MuJoCo reaches the same 0.31 as
-        this damping (0.3) plus the position actuator's kv (0.01) above.
-      armature: feeds MuJoCo's dof_armature. Pinocchio does NOT pick it up from here —
-        buildModelsFromMJCF parses it fine, but pin.appendModel (used by
-        pinocchio_sim.merge_models to stitch the split subtrees together) drops
-        model.armature while keeping model.damping. Pinocchio therefore gets the same
-        value injected in code via _ARMATURE; change the two together.
+    <!-- Joint damping + rotor inertia, matched to the hardware (damping 0.3 -> 0.03,
+    2026-12-19). Every simulator in ContactModelStudy reads both from this file
+    (Pinocchio and Drake through Utils/MjcfModelInfo.py, Kamino through Newton's
+    importer), so nothing in code mirrors them. The total velocity gain on each
+    finger joint is this damping (0.03) plus the position actuator's kv (0.01): 0.04.
+    The legacy contact_study/tasks/grasp_reorient.py still hardcodes the old
+    _JOINT_DAMPING = 0.3; it is not used by the current code.
     <freejoint> ignores class defaults, so the "obj" cube is untouched by both. -->
-    <joint damping="0.3" armature="0.001"/>
+    <joint damping="0.03" armature="0.001"/>
 
     <!-- geom class defaults -->
     <default class="visual">
       <geom group="1" type="mesh" contype="0" conaffinity="0" density="0" material="black" />
     </default>
     <default class="collision">
-      <geom material="black" group="3" />
+      <geom material="black" group="3" friction="0.4" />
     </default>
     <!-- All finger collision geoms are capsules (the palm is still boxes).
     Two conventions are used, both derived from the boxes they replace:
@@ -131,10 +128,10 @@ Naming Conventions
         fingertip motion under flexion): +x for *_bs / th_mp, -x for *_md /
         *_ds, -z for *_px / th_px / th_ds. -->
     <default class="motor">
-      <geom type="capsule" size="0.012" material="black" group="3" />
+      <geom type="capsule" size="0.012" material="black" group="3" friction="0.4" />
     </default>
     <default class="plate">
-      <geom type="capsule" size="0.004" material="black" group="3" />
+      <geom type="capsule" size="0.004" material="black" group="3" friction="0.4" />
     </default>
     <!-- Collision-only now: group="3" drops these from every renderer's visual
     model (MuJoCo's default mjvOption, Drake's illustration/perception roles,

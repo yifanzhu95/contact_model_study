@@ -213,9 +213,17 @@ contain nothing else.
 
 **Porting notes:**
 
-- The cost reproduces the old study's kernel bit for bit, including two
-  quirks: `w_velo` scales the *position* error, and control effort isn't
-  penalized. Both are documented in `LeapReorient.py`.
+- The cost reproduces the old study's kernel bit for bit when `w_ctrl` is 0,
+  including its quirk that `w_velo` scales the *position* error (documented in
+  `LeapReorient.py`).
+- **Servo-force penalty (`w_ctrl`, since 2026-12-19).** The old cost never
+  penalized control effort. The running cost now adds `w_ctrl · Σ τ_a²`, where
+  `τ_a = kp (ctrl_a − q_a) − kv q̇_a` is each position servo's force, built from
+  the MJCF's actuator gain and bias (`LeapReorient.actuators`). It reads only
+  `DeviceState.ctrl/qpos/qvel`, so it works on every rollout model, M5
+  included. `w_ctrl` is the last weight, so every older index is unchanged. The
+  default, 5 for every object, is untuned: under planner-like noise (σ = 0.05)
+  `Σ τ²` is about 0.36, so the term is a few percent of the running cost.
 - The duck and ball numbers are copied verbatim from the old code, so they
   still carry the old hand-applied offsets. The cube's thumb (`th_axl`) offset
   has been changed deliberately.
@@ -285,7 +293,7 @@ parameters (M1-M3; M4 was rebuilt as exact XPBD), for example
 | M1 | `VectorizedMujoco` | Stiff limit of MuJoCo's soft contact: impedance about 1, solref time constant 2·dt, Newton to 200 iterations and 1e-10 |
 | M2 | `VectorizedMujoco` | MuJoCo's default soft contact (pyramidal cone), Newton, 25 iterations, 1e-6 |
 | M3 | `ComFree` | Complementarity-free contact (Jin 2024) |
-| M4 | `XPBD` | Exact XPBD over MJWarp's constraint rows: rigid contact (compliance 0), 2 Jacobi sweeps averaged per body at relaxation 2.5, one substep; see [XPBD (M4) tuning](#xpbd-m4-tuning) |
+| M4 | `XPBD` | Exact XPBD over MJWarp's constraint rows: slightly compliant contact (1e-4 m/N), 2 Jacobi sweeps averaged per body at relaxation 2.5, one substep; see [XPBD (M4) tuning](#xpbd-m4-tuning) |
 | M6 | `ComFreeV2` | ComFree-Sim (`comfree_warp` 0.3): M3's closed form decides which rows start active, then up to L = 2 Newton passes of MuJoCo's soft-constraint problem; α 0.002, γ 10, the package defaults; see [ComFree-Sim (M6)](#comfree-sim-m6) |
 | M5 | `Kamino` | Full NCP solved by PADMM (Newton's `SolverKamino`): ρ₀ = 0.1, full warm start, tolerance 5e-4, up to 100 iterations, contact and joint stabilization 0.05 and 0.1, dense dynamics and a 128-contact buffer per world (tuned against sticking; see [Why M5 objects stuck](#why-m5-objects-stuck)). A contact's friction is the larger of its two geoms', as in MuJoCo and M1–M4 (Newton would average). The accuracy reference, and the slowest model |
 
@@ -493,7 +501,8 @@ Takeaways:
   and 16 sweeps, not re-run for averaging).
   - At 1e-3 the cube slips (about 5 mm off M5).
   - 1e-4 is a shade better on the cube and duck and worse on the ball.
-  - So the preset is rigid for all tasks.
+  - So the preset was rigid for all tasks until 2026-12-19, when it moved to
+    a tiny compliance, 1e-4 m/N, for all tasks.
 - **Cost:** one MPPI plan (256 worlds, 96 steps) takes 39 / 51 / 36 ms on the
   cube / duck / ball, against 41 / 54 / 29 ms for M3.
 - **The old M4 let the duck sag** in the grasp (0.064 m after 2 s). Now it
@@ -508,6 +517,44 @@ top-level `README.md` (Installation and system setup) has how to build it. A
 CUDA GPU is needed for the rollouts. For offscreen video on a headless
 machine, set `MUJOCO_GL=egl`; the driver sets this itself when there's no
 display.
+
+### Defaults: 32 ms control, 128 ms horizon (since 2026-12-19)
+
+The drivers default to a **32 ms control step** (8 × 4 ms, 31.25 Hz; it was
+64 ms) and a **0.128 s horizon** (H = 4; it was 0.384 s), so that every model
+but M5 plans close to real time. `--steps` defaults to 2000, the same 64 s of
+simulated time as 1000 steps at 64 ms. Solo `Plan()` time (N = 256, cube, RTX
+4090, `experiments/bench_plan_time.py --periods 32`, in
+`results/plan_time_32ms/plan_time_solo.json`), ms:
+
+| H (s) | M1 | M2 | M3 | M4 | M6 |
+| --- | --- | --- | --- | --- | --- |
+| 3 (0.096) | 23.5 | 18.7 | 8.9 | 18.6 | 12.0 |
+| **4 (0.128)** | **35.5** | **26.1** | **11.9** | **24.8** | **17.8** |
+| 5 (0.160) | 45.2 | 33.2 | 16.0 | 33.1 | 22.6 |
+| 6 (0.192) | 57.6 | 39.2 | 19.5 | 40.9 | 28.6 |
+| 8 (0.256) | 76.2 | 53.5 | 27.1 | 54.6 | 39.8 |
+
+At H = 4, M1 is 11 % over the 32 ms budget and the rest are under it. M5
+cannot be real-time at any horizon (H = 1 alone takes ≈ 75 ms at 32 ms).
+`noise_sigma` is per control step, so at the same value the planner now
+explores less per second than at 64 ms.
+
+The scenes were matched to the hardware at the same time:
+
+| | Before | Now |
+| --- | --- | --- |
+| Cube mass (inertia scales with it, from the box) | 0.14 kg | 0.07 kg |
+| Cube friction | 0.5 | 0.3 |
+| Hand link friction (every non-fingertip collision geom) | 1.0 (MuJoCo's default) | 0.4 |
+| Fingertip friction | 0.5 | 0.5 |
+| Finger joint damping | 0.3 | 0.03 |
+
+MuJoCo, and every model here, gives a contact the larger of its two geoms'
+frictions, so cube–link contacts are now 0.4 and cube–tip contacts 0.5; the
+cube's own 0.3 only matters against a geom below it. The ball (0.14 kg) and
+duck are unchanged. With the lighter damping the thumb rings for ~0.3 s after
+release from the start pose; the 1 s `--settle` covers it.
 
 **What M5 costs**, measured on an idle RTX 4090 under CUDA-graph replay (which
 the planner and the eval sim use), with the earlier settings (`rho0=0.1`, a 0.9

@@ -64,11 +64,17 @@ def test_holds_the_grasp(cube_initial):
     sim = GetContactModelSim("M6", ROLLOUT_CUBE, N=4, timestep=DT)
     sim.SetState(q0)
     sim.SetControl(u0)
-    sim.Step_GPU(250)
+    sim.Step_GPU(200)
+    q_prev = sim.GetState()[0]
+    sim.Step_GPU(50)
     q = sim.GetState()[0]
     assert np.isfinite(q).all()
-    # the cube stays in the hand: within 2 cm of where it started
-    assert np.linalg.norm(q[:, 16:19] - q0[16:19], axis=1).max() < 0.02
+    # The cube stays in the hand. It drops ~2-3 cm from q0 into the grasp
+    # (since the 2026-12-19 hardware match: link friction 0.4, joint damping
+    # 0.03; M1-M5 settle 2.1-3.1 cm away too), then comes to rest there.
+    assert np.linalg.norm(q[:, 16:19] - q0[16:19], axis=1).max() < 0.035
+    assert (q[:, 18] > 0.07).all()
+    assert np.linalg.norm(q[:, 16:19] - q_prev[:, 16:19], axis=1).max() < 0.005
 
 
 @pytest.mark.gpu

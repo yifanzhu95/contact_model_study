@@ -55,13 +55,47 @@ def test_cost_matches_old_kernel_bit_for_bit(terminal, perturbed_worlds, cube_ta
     import warp as wp
     ro, _ = cube_tasks
     vs = perturbed_worlds
-    g = ro._gpu_arrays("cuda")
-    ref = wp.zeros(N, dtype=wp.float32, device="cuda")
-    wp.launch(_old_cost_kernel(), dim=N, inputs=[vs.d.qpos, vs.d.qvel, vs.d.ctrl, vs.d.site_xpos,
-              vs.d.site_xmat, terminal, g["goal"], g["indices"], g["weights"]], outputs=[ref])
-    new = ro.calcCosts(vs, terminal=terminal)
-    wp.synchronize()
-    assert np.array_equal(ref.numpy(), new.numpy())
+    w_ctrl = ro.params["cost_weights"]["w_ctrl"]
+    ro.setCostWeights({"w_ctrl": 0.0})         # the old kernel has no servo-force term
+    try:
+        g = ro._gpu_arrays("cuda")
+        ref = wp.zeros(N, dtype=wp.float32, device="cuda")
+        wp.launch(_old_cost_kernel(), dim=N, inputs=[vs.d.qpos, vs.d.qvel, vs.d.ctrl, vs.d.site_xpos,
+                  vs.d.site_xmat, terminal, g["goal"], g["indices"], g["weights"]], outputs=[ref])
+        new = ro.calcCosts(vs, terminal=terminal)
+        wp.synchronize()
+        assert np.array_equal(ref.numpy(), new.numpy())
+    finally:
+        ro.setCostWeights({"w_ctrl": w_ctrl})
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("terminal", [False, True])
+def test_servo_force_term(terminal, perturbed_worlds, cube_tasks):
+    """With only w_ctrl on, the running cost is the host's sum of squared servo forces."""
+    import warp as wp
+    ro, _ = cube_tasks
+    vs = perturbed_worlds
+    saved = dict(ro.params["cost_weights"])
+    rng = np.random.default_rng(1)
+    U = rng.uniform(-0.3, 1.5, (N, ro.nu))
+    vs.SetControl(U)
+    try:
+        ro.setCostWeights({k: 0.0 for k in COST_WEIGHT_KEYS} | {"w_ctrl": 1.0})
+        got = ro.calcCosts(vs, terminal=terminal).numpy().copy()
+        wp.synchronize()
+    finally:
+        ro.setCostWeights(saved)
+        vs.SetControl(ro.getInitialState()[2])
+    q, qd = vs.GetState()
+    want = np.array([np.sum(ro.servoForces(q[i], qd[i], U[i]) ** 2) for i in range(N)])
+    # The position servos: kp (u - q) - kv q_dot, kp 3, kv 0.01, on the hand's 16 joints.
+    a = ro.actuators
+    assert np.allclose(a[:, 2], 3.0) and np.allclose(a[:, 4], -3.0) and np.allclose(a[:, 5], -0.01)
+    if terminal:
+        assert np.all(got == 0.0)
+    else:
+        assert np.allclose(got, want, rtol=1e-4, atol=1e-5)
 
 
 @pytest.mark.gpu
@@ -190,6 +224,8 @@ def test_object_params_equal_the_old_table(cls):
     assert p["fallen_z"] == old["fallen_z"]
     assert np.array_equal(p["target_quat"], _TARGET_QUAT)
     for k in COST_WEIGHT_KEYS:
+        if k == "w_ctrl":                    # new since 2026-12-19; not in the old table
+            continue
         assert float(p["cost_weights"][k]) == float(old["cost_weights"][k]), k
 
 

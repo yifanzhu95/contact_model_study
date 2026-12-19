@@ -191,9 +191,10 @@ CONTACT_MODELS: dict[str, ContactModel] = {m.name: m for m in (
     # Tuned against M5 on all three tasks (README, "XPBD (M4) tuning"), at no
     # more than 2 sweeps: with per-body averaging, sweeps converge faster with
     # relaxation up to 3 and go NaN from 4; compliance above 1e-4 lets objects slip.
+    # A little contact compliance (1e-4 m/N, was rigid 0) since 2026-12-19.
     ContactModel("M4", "xpbd", "exact XPBD on MJWarp's constraint rows",
                  {**_OLD_SOLVER, "xpbd_substeps": 1, "xpbd_iterations": 2,
-                  "relaxation": 2.5, "contact_compliance": 0.0, "joint_compliance": 0.0}),
+                  "relaxation": 2.5, "contact_compliance": 1e-4, "joint_compliance": 0.0}),
     # M5's solver settings are KaminoConfig's defaults (PADMM with rho0=0.1 and a
     # full warm start, dense dynamics, a 128-contact buffer per world; tuned
     # against objects sticking in a grasp); nothing physical is set here: Kamino

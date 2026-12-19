@@ -212,7 +212,7 @@ weight, `label`), except `rollout_model` and `video`, plus:
 | --- | --- | --- |
 | `rollout_models` | Models scored with the same weights, e.g. `M1 M2 M3 M4` | the driver default |
 | `model_agg` | `mean` or `worst` | `mean` |
-| `opt_weights` | Weights to search: `w_quat:1:50 w_contact` (bare name: x/4 to x4 around the object's value), or `none` | the old study's nine weights and bounds, widened to contain the object's own values |
+| `opt_weights` | Weights to search: `w_quat:1:50 w_contact` (bare name: x/4 to x4 around the object's value), or `none` | the old study's nine weights and bounds plus `w_ctrl` (0.01–100), widened to contain the object's own values |
 | `temperature_range`, `noise_sigma_range` | `lo hi` to search | pinned to the `temperature`/`noise_sigma` column or the driver default |
 | `per_model_temperature`, `per_model_noise_sigma` | `true`: a `temperature_<model>` / `noise_sigma_<model>` dimension per model, each within the range (more dimensions, so more trials) | `false` |
 | `n_calls` | Trials in all, including seeds and resumed trials | 100 |

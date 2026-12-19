@@ -63,6 +63,14 @@ class SingleWorld(Simulator):
 
     # -- state ---------------------------------------------------------------
     def SetState(self, q: np.ndarray, q_dot: np.ndarray | None = None) -> None:
+        # MJWarp (M1, M2) keeps the solver warm start across SetState, so one
+        # diverged step left NaN in qacc_warmstart and every later episode
+        # started from NaN. Clear it only when it is not finite: a healthy warm
+        # start is kept, so runs that never diverge step exactly as before.
+        # (The rollout path does not come through here.)
+        warmstart = getattr(getattr(self.inner, "d", None), "qacc_warmstart", None)
+        if warmstart is not None and not np.isfinite(warmstart.numpy()).all():
+            warmstart.zero_()
         self.inner.SetState(q, q_dot)
 
     def GetState(self) -> tuple[np.ndarray, np.ndarray]:

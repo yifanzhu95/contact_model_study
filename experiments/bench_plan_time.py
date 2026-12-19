@@ -39,10 +39,13 @@ ap.add_argument("--models", nargs="+", default=["M1", "M2", "M3", "M4", "M6"])
 ap.add_argument("--plans", type=int, default=8)
 ap.add_argument("--warmup", type=int, default=3)
 ap.add_argument("--periods", nargs="+", type=int, default=PERIODS_MS, metavar="MS")
+ap.add_argument("--max-horizon", type=int, default=None,
+                help="skip horizons longer than this many control steps")
 ap.add_argument("--out", required=True)
 opts, rest = ap.parse_known_args()
 # substeps (4 ms each) -> the horizons swept at that control period
-GRID = {p // BASE_DT_MS: horizons(p) for p in opts.periods}
+GRID = {p // BASE_DT_MS: [h for h in horizons(p) if opts.max_horizon is None or h <= opts.max_horizon]
+        for p in opts.periods}
 
 
 class _NullRecorder:

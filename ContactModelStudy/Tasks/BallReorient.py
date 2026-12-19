@@ -130,5 +130,6 @@ class BallReorient(LeapReorient):
                 "w_quat_term":  10.0,#100.0,
                 "w_pos_term":   572.98,#300.0,
                 "w_fallen_term":  0.0,
+                "w_ctrl":         5.0,        # squared servo force (N·m)²; added 2026-12-19, untuned
             },
         }

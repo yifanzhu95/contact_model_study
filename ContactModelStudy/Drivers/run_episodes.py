@@ -80,8 +80,8 @@ _AUTO_RESULTS = "auto"
 #: themselves default to "not given", so the default of one form never
 #: collides with the other form given on the command line.
 _PAIR_DEFAULTS = {
-    ("substeps", "ctrl_time_step"): ("ctrl_time_step", 0.064),
-    ("horizon", "time_horizon"): ("time_horizon", 0.384),
+    ("substeps", "ctrl_time_step"): ("ctrl_time_step", 0.032),
+    ("horizon", "time_horizon"): ("time_horizon", 0.128),
 }
 
 
@@ -99,7 +99,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     g = p.add_argument_group("episode")
     g.add_argument("--n-episodes", type=int, default=1)
-    g.add_argument("--steps", type=int, default=1000,#1000,
+    g.add_argument("--steps", type=int, default=2000,
                    help="control steps per episode")
     g.add_argument("--timestep", type=float, default=0.004,#0.0005,
                    help="eval (fine) physics timestep (s); the rollout model runs "
