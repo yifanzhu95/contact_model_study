@@ -222,8 +222,9 @@ contain nothing else.
   the MJCF's actuator gain and bias (`LeapReorient.actuators`). It reads only
   `DeviceState.ctrl/qpos/qvel`, so it works on every rollout model, M5
   included. `w_ctrl` is the last weight, so every older index is unchanged. The
-  default, 5 for every object, is untuned: under planner-like noise (σ = 0.05)
-  `Σ τ²` is about 0.36, so the term is a few percent of the running cost.
+  default, 5 for every object, is untuned. Pure exploration noise gives
+  `Σ τ²` ≈ 16 · kp² σ²: about 0.36 at σ = 0.05, a few percent of the running
+  cost, and about 1.4 at the current default σ = 0.1, nearer a fifth of it.
 - The duck and ball numbers are copied verbatim from the old code, so they
   still carry the old hand-applied offsets. The cube's thumb (`th_axl`) offset
   has been changed deliberately.
@@ -537,8 +538,13 @@ simulated time as 1000 steps at 64 ms. Solo `Plan()` time (N = 256, cube, RTX
 
 At H = 4, M1 is 11 % over the 32 ms budget and the rest are under it. M5
 cannot be real-time at any horizon (H = 1 alone takes ≈ 75 ms at 32 ms).
-`noise_sigma` is per control step, so at the same value the planner now
-explores less per second than at 64 ms.
+`noise_sigma` is per control step. The default was doubled with the step,
+0.05 → 0.1 (2026-12-19), so each knot moves the hand about as far as before:
+a knot is held for half as long, so the servo has half as long to follow
+it. The templates' noise columns were doubled with it. The temperature
+default stayed 0.1 (the October BOs ended at 0.001–0.01, the bottom of their
+ranges), and the templates now search 1e-4–10 around it rather than 1–200,
+which left it out.
 
 The scenes were matched to the hardware at the same time:
 

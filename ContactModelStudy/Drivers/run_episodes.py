@@ -164,7 +164,8 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--center-noise", action=argparse.BooleanOptionalAction, default=True,
                    help="subtract the sample mean from each noise draw, so uniform "
                         "weights leave the planned mean in place")
-    g.add_argument("--noise-sigma", type=float, default=0.05)#0.05)#0.1)#40.0)#0.01)
+    # 0.05 at the old 64 ms step; doubled with the step halved to 32 ms (2026-12-19).
+    g.add_argument("--noise-sigma", type=float, default=0.1)#0.05)#0.1)#40.0)#0.01)
     g.add_argument("--temperature", type=float, default=1e-1,#1.0,#40.0,#0.001,
                    help="MPPI lambda; smaller is greedier")
     g.add_argument("--control-mode", default="pos_relative",

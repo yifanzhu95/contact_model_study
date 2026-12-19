@@ -17,7 +17,11 @@ bo = importlib.util.module_from_spec(spec_)
 sys.modules["run_bayes_opt"] = bo           # its dataclasses look themselves up here
 spec_.loader.exec_module(bo)
 
-CUBE_W = {"w_quat": 25.0, "w_contact": 3.5, "w_joint": 0.05, "w_velo": 0.0}
+from ContactModelStudy.Tasks.CubeReorient import CubeReorient
+
+# The cube's own weights, read from the task so retuning them doesn't break these tests.
+_CUBE = CubeReorient.objectParams(None)["cost_weights"]
+CUBE_W = {k: _CUBE[k] for k in ("w_quat", "w_contact", "w_joint", "w_velo")}
 
 
 def write(tmp_path, text, name="bo.csv"):
@@ -49,7 +53,7 @@ def test_default_space_contains_the_objects_own_weights():
     dims = {d.name: d for d in bo.parseWeightSpecs(None, duck)}
     assert set(dims) == set(bo.DEFAULT_OPT_WEIGHTS)
     assert all(dims[n].lo <= v <= dims[n].hi for n, v in duck.items())
-    assert (dims["w_pos_x"].lo, dims["w_pos_x"].hi) == (0.01, 50.0)      # widened, not moved
+    assert (dims["w_pos_x"].lo, dims["w_pos_x"].hi) == bo.DEFAULT_OPT_WEIGHTS["w_pos_x"]   # inside: not moved
 
 
 def test_ranges():
@@ -60,19 +64,19 @@ def test_ranges():
 
 
 def test_cell_dims_and_settings(tmp_path):
-    s = cell(tmp_path, rollout_models="M2 M3", opt_weights="w_quat", temperature_range="1 100",
+    s = cell(tmp_path, rollout_models="M2 M3", opt_weights="w_quat", temperature_range="0.01 100",
              per_model_temperature="true", noise_sigma_range="0.01 0.3")
     assert s.names == ["w_quat", "temperature_M2", "temperature_M3", "noise_sigma"]
     x = [10.0, 2.0, 30.0, 0.05]
     assert s.modelSettings(x, "M3") == ({"temperature": 30.0, "noise_sigma": 0.05}, {"w_quat": 10.0})
-    shared = cell(tmp_path, rollout_models="M2 M3", opt_weights="none", temperature_range="1 100")
+    shared = cell(tmp_path, rollout_models="M2 M3", opt_weights="none", temperature_range="0.01 100")
     assert shared.names == ["temperature"]
     assert shared.modelSettings([7.0], "M2") == ({"temperature": 7.0}, {})
-    noise = cell(tmp_path, rollout_models="M2 M3", opt_weights="none", temperature_range="1 100",
+    noise = cell(tmp_path, rollout_models="M2 M3", opt_weights="none", temperature_range="0.01 100",
                  noise_sigma_range="0.01 0.3", per_model_noise_sigma="true")
     assert noise.names == ["temperature", "noise_sigma_M2", "noise_sigma_M3"]
     assert noise.modelSettings([7.0, 0.02, 0.2], "M3") == ({"temperature": 7.0, "noise_sigma": 0.2}, {})
-    both = cell(tmp_path, rollout_models="M2 M3", opt_weights="none", temperature_range="1 100",
+    both = cell(tmp_path, rollout_models="M2 M3", opt_weights="none", temperature_range="0.01 100",
                 per_model_temperature="true", noise_sigma_range="0.01 0.3", per_model_noise_sigma="true")
     assert both.names == ["temperature_M2", "temperature_M3", "noise_sigma_M2", "noise_sigma_M3"]
     assert both.modelSettings([2.0, 30.0, 0.02, 0.2], "M2") == ({"temperature": 2.0, "noise_sigma": 0.02}, {})
@@ -123,7 +127,7 @@ def test_defaults_seed_is_the_objects_weights_and_pinned_knobs(tmp_path):
 
 def test_seed_points_file(tmp_path):
     (tmp_path / "seeds.csv").write_text("w_quat,temperature\n30,\n40,5\n")
-    s = cell(tmp_path, opt_weights="w_quat w_joint", temperature_range="1 100",
+    s = cell(tmp_path, opt_weights="w_quat w_joint", temperature_range="0.01 100",
              seed_points=str(tmp_path / "seeds.csv"))
     assert [x.source for x in s.seeds] == ["defaults", "seed_points:0", "seed_points:1"]
     p0, p1 = s.params(s.seeds[1].x), s.params(s.seeds[2].x)
@@ -150,7 +154,7 @@ def test_seed_points_path_is_relative_to_the_repo_root(tmp_path):
     (tmp_path / "seeds.csv").write_text("w_quat\n30\n")
     with pytest.raises(ValueError, match="no such file"):           # not looked for beside the CSV
         cell(tmp_path, opt_weights="w_quat", seed_points="seeds.csv")
-    s = cell(tmp_path, temperature_range="1 200", noise_sigma_range="0.02 0.5",
+    s = cell(tmp_path, temperature_range="0.0001 10", noise_sigma_range="0.02 0.5",
              seed_points="experiments/example_bo_seeds.csv")
     assert [x.source for x in s.seeds] == ["defaults", "seed_points:0", "seed_points:1"]
 
@@ -256,7 +260,7 @@ def test_run_cell_records_resumes_and_summarizes(tmp_path):
     p = write(tmp_path, "label,rollout_models,n_episodes,steps,settle,substeps,horizon,n_samples,"
                         "goal_difficulty,opt_weights,temperature_range,n_calls,n_initial_points,"
                         "trials_in_flight,save_steps,stop_on_success\n"
-                        "t,M2 M3,1,4,0.1,4,4,32,4,w_quat,1 100,3,2,2,false,false\n")
+                        "t,M2 M3,1,4,0.1,4,4,32,4,w_quat,0.01 100,3,2,2,false,false\n")
     out = tmp_path / "out"
     assert bo.main([str(p), "--cell", "0", "--outdir", str(out), "--workers", "2"]) == 0
     cdir = out / "cell_0000_t"

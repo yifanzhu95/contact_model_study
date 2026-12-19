@@ -1,0 +1,4 @@
+label,task,rollout_models,model_agg,eval_sim,hand_acc,obj_acc,n_episodes,steps,seed,goal_difficulty,ctrl_time_step,time_horizon,n_samples,temperature,noise_sigma,opt_weights,temperature_range,noise_sigma_range,per_model_temperature,per_model_noise_sigma,n_calls,n_initial_points,seed_defaults,seed_points,save_steps,trials_in_flight,warm_start
+cube_M5,cube_reorient,M1 M2 M3 M4 M6,mean,M5,high,high,4,1000,0,4,0.032,0.128,256,,0.1,,0.00001 10,,TRUE,FALSE,500,50,TRUE,experiments/bo_seeds_cube.csv,FALSE,2,shift
+ball_M5,ball_reorient,M1 M2 M3 M4 M6,mean,M5,high,high,4,1000,0,4,0.032,0.128,256,,0.1,,0.00001 10,,TRUE,FALSE,500,50,TRUE,experiments/bo_seeds_ball.csv,FALSE,2,shift
+duck_M5,duck_reorient,M1 M2 M3 M4 M6,mean,M5,high,high,4,1000,0,4,0.032,0.128,256,,0.1,,0.00001 10,,TRUE,FALSE,500,50,TRUE,experiments/bo_seeds_duck.csv,FALSE,2,shift
