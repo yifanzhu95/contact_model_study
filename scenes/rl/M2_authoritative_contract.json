@@ -1,0 +1,70 @@
+{
+  "scope": "Inherited PPO base only. The C6 runners override the observation groups, PPO parameters and rollout length.",
+  "runner_config": {
+    "num_steps_per_env": 32,
+    "obs_groups": {
+      "actor": [
+        "policy"
+      ],
+      "critic": [
+        "policy"
+      ]
+    },
+    "save_interval": 100,
+    "logger": "tensorboard",
+    "check_for_nan": true,
+    "torch_compile_mode": null,
+    "actor": {
+      "class_name": "MLPModel",
+      "hidden_dims": [
+        512,
+        512,
+        256
+      ],
+      "activation": "elu",
+      "obs_normalization": true,
+      "distribution_cfg": {
+        "class_name": "GaussianDistribution",
+        "init_std": 0.7,
+        "std_type": "scalar",
+        "std_range": [
+          0.05,
+          1.0
+        ],
+        "learn_std": true
+      }
+    },
+    "critic": {
+      "class_name": "MLPModel",
+      "hidden_dims": [
+        512,
+        512,
+        256
+      ],
+      "activation": "elu",
+      "obs_normalization": true,
+      "distribution_cfg": null
+    },
+    "algorithm": {
+      "class_name": "PPO",
+      "num_learning_epochs": 5,
+      "num_mini_batches": 8,
+      "clip_param": 0.2,
+      "gamma": 0.99,
+      "lam": 0.95,
+      "value_loss_coef": 1,
+      "entropy_coef": 0.003,
+      "learning_rate": 0.001,
+      "max_grad_norm": 1,
+      "optimizer": "adam",
+      "use_clipped_value_loss": true,
+      "schedule": "adaptive",
+      "desired_kl": 0.01,
+      "normalize_advantage_per_mini_batch": false,
+      "use_mixed_precision": false,
+      "rnd_cfg": null,
+      "symmetry_cfg": null
+    },
+    "multi_gpu": null
+  }
+}

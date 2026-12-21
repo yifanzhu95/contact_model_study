@@ -189,6 +189,12 @@ def test_xpbd_without_contact_is_mjwarps_euler_step(cube_initial):
     mj = VectorizedMujoco(ROLLOUT_CUBE, VectorizedMujocoConfig(timestep=DT), N=N)
     xp = XPBD(ROLLOUT_CUBE, XPBDConfig(timestep=DT), N=N)
     assert xp._int_kind == "euler_damp"           # the hand has joint damping
+    # The calibrated hand's frictionloss (2026-12-21) is a constraint row on every
+    # joint, soft in MJWarp and a rigid clamp in XPBD; zero it so the step is
+    # constraint-free in both, which is what this test compares.
+    assert mj.mjm.dof_frictionloss[:16].all()
+    for s in (mj, xp):
+        s.m.dof_frictionloss.zero_()
     assert np.abs(_run_new(mj, q, U) - _run_new(xp, q, U)).max() < 1e-5
 
 

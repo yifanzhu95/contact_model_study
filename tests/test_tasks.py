@@ -89,13 +89,32 @@ def test_servo_force_term(terminal, perturbed_worlds, cube_tasks):
         vs.SetControl(ro.getInitialState()[2])
     q, qd = vs.GetState()
     want = np.array([np.sum(ro.servoForces(q[i], qd[i], U[i]) ** 2) for i in range(N)])
-    # The position servos: kp (u - q) - kv q_dot, kp 3, kv 0.01, on the hand's 16 joints.
-    a = ro.actuators
-    assert np.allclose(a[:, 2], 3.0) and np.allclose(a[:, 4], -3.0) and np.allclose(a[:, 5], -0.01)
+    # The position servos, kp (u - q) - kv q_dot clipped to +-1 N*m, on the hand's 16 joints.
+    a, mjm = ro.actuators, ro.mjm
+    assert np.allclose(a[:, 2], mjm.actuator_gainprm[:, 0]) and np.allclose(a[:, 4], -a[:, 2])
+    assert np.allclose(a[:, 5], mjm.actuator_biasprm[:, 2]) and np.all(a[:, 6:] == [-1.0, 1.0])
     if terminal:
         assert np.all(got == 0.0)
     else:
         assert np.allclose(got, want, rtol=1e-4, atol=1e-5)
+
+
+def test_servo_forces_clip_to_the_forcerange(cube_tasks):
+    """servoForces matches MuJoCo's actuator_force, including the +-1 N*m clip."""
+    import mujoco
+    ro, _ = cube_tasks
+    m = ro.mjm
+    d = mujoco.MjData(m)
+    q0, _, u0 = ro.getInitialState()
+    rng = np.random.default_rng(2)
+    for scale in (0.01, 2.0):                  # inside the limit, then well past it
+        d.qpos[:] = q0
+        d.qvel[:16] = rng.normal(0.0, 1.0, 16)
+        d.ctrl[:] = np.clip(u0 + rng.normal(0.0, scale, 16), *m.actuator_ctrlrange.T)
+        mujoco.mj_forward(m, d)
+        got = ro.servoForces(d.qpos, d.qvel, d.ctrl)
+        assert np.allclose(got, d.actuator_force, atol=1e-5)
+    assert np.any(np.abs(got) == 1.0)
 
 
 @pytest.mark.gpu

@@ -30,9 +30,16 @@ def pinocchio_sim():
     return Pinocchio(EVAL_CUBE, PinocchioConfig(timestep=DT))
 
 
+#: Drake has no dry joint friction, and the LEAP hand has carried the RL
+#: handoff's calibrated frictionloss since 2026-12-21, so Drake refuses the scene.
+DRAKE_SKIP = "LEAP hand has frictionloss, which Drake does not support"
+
+
 @pytest.fixture(scope="module")
 def drake_sim():
     pytest.importorskip("pydrake")
+    if MjcfModelInfo.fromXml(EVAL_CUBE).joints[0].frictionloss.any():
+        pytest.skip(DRAKE_SKIP)
     from ContactModelStudy.Simulators.Drake import Drake, DrakeConfig
     return Drake(EVAL_CUBE, DrakeConfig(timestep=DT))
 
@@ -41,8 +48,12 @@ def drake_sim():
 def test_mjcf_model_info(info):
     assert (info.nq, info.nv, info.nu) == (23, 22, 16)
     assert len(info.joints) == 17 and info.joints[-1].type == "free"
-    a = info.actuators[0]
-    assert (a.kp, a.kv) == (3.0, 0.01) and a.force_range == (-np.inf, np.inf)
+    # Per-joint calibrated servos (2026-12-21): read back what MuJoCo compiled.
+    mjm = info.mjm
+    for k, a in enumerate(info.actuators):
+        assert np.isclose(a.kp, mjm.actuator_gainprm[k, 0]) and np.isclose(a.kv, -mjm.actuator_biasprm[k, 2])
+        assert a.force_range == (-1.0, 1.0)
+    assert len({round(a.kp, 6) for a in info.actuators}) > 1
     assert len(info.allowed_pairs) == 1754
 
 
@@ -193,10 +204,15 @@ def test_drake_config_validation(kwargs):
 
 # -- all three together --------------------------------------------------------
 @pytest.fixture(scope="module")
-def three_sims(pinocchio_sim, drake_sim):
+def three_sims(pinocchio_sim):
+    """MuJoCo and Pinocchio; Drake is added by ``_sim`` only where it can load the scene."""
     from ContactModelStudy.Simulators.Mujoco import Mujoco, MujocoConfig
     return {"mujoco": Mujoco(EVAL_CUBE, MujocoConfig(timestep=DT)),
-            "pinocchio": pinocchio_sim, "drake": drake_sim}
+            "pinocchio": pinocchio_sim}
+
+
+def _sim(three_sims, name, request):
+    return three_sims[name] if name in three_sims else request.getfixturevalue("drake_sim")
 
 
 def test_all_are_simulators_with_mujoco_dimensions(three_sims):
@@ -205,9 +221,9 @@ def test_all_are_simulators_with_mujoco_dimensions(three_sims):
 
 
 @pytest.mark.parametrize("name", ["mujoco", "pinocchio", "drake"])
-def test_cube_stays_in_hand_for_two_seconds(three_sims, name, cube_initial):
+def test_cube_stays_in_hand_for_two_seconds(three_sims, name, cube_initial, request):
     q0, _, u0 = cube_initial
-    s = three_sims[name]
+    s = _sim(three_sims, name, request)
     s.SetState(q0)
     s.SetControl(u0)
     s.Step(1000)
@@ -216,7 +232,7 @@ def test_cube_stays_in_hand_for_two_seconds(three_sims, name, cube_initial):
 
 
 @pytest.mark.parametrize("name", ["pinocchio", "drake"])
-def test_hand_tracks_mujoco_in_free_space(three_sims, name, cube_initial):
+def test_hand_tracks_mujoco_in_free_space(three_sims, name, cube_initial, request):
     """25% curl with the cube parked away from the hand: no contacts, so the servo,
     inertia and damping mapping is all that is compared."""
     q0, _, u0 = cube_initial
@@ -228,7 +244,7 @@ def test_hand_tracks_mujoco_in_free_space(three_sims, name, cube_initial):
     U = curl_controls(mjm, u0, 0.25, 1000)
     traj = {}
     for key in ("mujoco", name):
-        s = three_sims[key]
+        s = _sim(three_sims, key, request)
         s.SetState(qf)
         out = []
         for u in U:
@@ -240,6 +256,10 @@ def test_hand_tracks_mujoco_in_free_space(three_sims, name, cube_initial):
     # With joint damping 0.03 (since 2026-12-19) the thumb (th_axl, which starts
     # off its command) rings for ~0.3 s, and through that transient the
     # integrators part by up to 0.022 rad (Drake, at t = 55 ms; 0.006 rad at a
-    # 0.5 ms step). After it they agree to ~0.0015 rad.
+    # 0.5 ms step). After it they agree to ~0.0015 rad without joint friction.
+    # With the calibrated frictionloss (2026-12-21) a joint can stick anywhere
+    # within its dead band frictionloss / kp of the command, and where it sticks
+    # depends on the integrator (Pinocchio th_axl: 0.006 rad apart, band 0.0086).
     assert err.max() < 0.03
-    assert err[int(0.3 / DT):].max() < 0.005
+    band = mjm.dof_frictionloss[:16] / mjm.actuator_gainprm[:, 0]
+    assert np.all(err[int(0.3 / DT):].max(axis=0) < np.maximum(0.005, band))

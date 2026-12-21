@@ -100,6 +100,9 @@ class ComFreeV2(VectorizedMujoco):
     # check's backoff, so the first step from a new state starts from zero
     # acceleration in every world alike. Kernel and memset work only, so it
     # stays inside a captured rollout graph.
+    def _resetData(self, mask) -> None:
+        self._cfw.reset_data(self.m, self.d, mask)
+
     def _clearWarmstart(self) -> None:
         self.d.qacc_warmstart.zero_()
         self._cfw.comfree_core._src.contact_solver.reset(self.d)

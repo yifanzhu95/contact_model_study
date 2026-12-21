@@ -192,7 +192,7 @@ class LeapReorient(TaskBase):
     #: ``is_success``: object position (m, L2), orientation (``1 - dot^2``),
     #: and object speed (norm of the 6-D linear+angular velocity) — the last so
     #: that a cube tumbling *through* the goal pose does not count.
-    SUCCESS_THRESHOLDS = {"pos": 0.02, "quat": 0.04, "vel": 10.0}#0.1}
+    SUCCESS_THRESHOLDS = {"pos": 0.02, "quat": 0.04, "vel": 10.0}
 
     #: Object height (m) below which the episode has failed — the object has
     #: left the hand and hit the floor. Deliberately not ``fallen_z``: that is
@@ -320,6 +320,10 @@ class LeapReorient(TaskBase):
 
     def getModelPath(self) -> str:
         """Path to this task's MJCF, chosen by ``role``."""
+        import os
+        root=os.environ.get('RL_FINAL_MODELS')
+        if root and os.environ.get('RL_EVAL_WORLD')!='legacy':
+            return str(Path(root)/('scene_eval.xml' if self.role is TaskRole.EVAL else 'scene_rollout.xml'))
         if self.role is TaskRole.EVAL:
             rel = EVAL_XML_TEMPLATE.format(obj=self.OBJECT)
         else:
@@ -390,12 +394,15 @@ class LeapReorient(TaskBase):
 
     @property
     def actuators(self) -> np.ndarray:
-        """``(nu, 6)`` float32 rows ``[qpos_adr, dof_adr, gain, bias0, bias1, bias2]``.
+        """``(nu, 8)`` float32 rows
+        ``[qpos_adr, dof_adr, gain, bias0, bias1, bias2, force_lo, force_hi]``.
 
         Each actuator's force is MuJoCo's affine
-        ``gain * ctrl + bias0 + bias1 * q + bias2 * q_dot`` on its joint; for a
-        position servo, ``kp * (ctrl - q) - kv * q_dot``. The cost's servo-force
-        term (``w_ctrl``) evaluates it from the device state.
+        ``gain * ctrl + bias0 + bias1 * q + bias2 * q_dot`` on its joint (for a
+        position servo, ``kp * (ctrl - q) - kv * q_dot``), clipped to its
+        ``forcerange`` as MuJoCo clips it; ``force_lo``/``force_hi`` are ``-inf``/``inf``
+        when the actuator is not force-limited. The cost's servo-force term
+        (``w_ctrl``) evaluates it from the device state.
 
         Raises:
             ValueError: If an actuator does not drive a hinge or slide joint, or
@@ -422,16 +429,19 @@ class LeapReorient(TaskBase):
                     raise ValueError(f"actuator {name!r} is not a plain affine servo "
                                      f"(fixed gain, affine bias, no dynamics, gear 1)")
                 bias = mjm.actuator_biasprm[a, :3] if affine else np.zeros(3)
+                limits = (mjm.actuator_forcerange[a] if mjm.actuator_forcelimited[a]
+                          else (-np.inf, np.inf))
                 rows.append([mjm.jnt_qposadr[j], mjm.jnt_dofadr[j],
-                             mjm.actuator_gainprm[a, 0], *bias])
-            self._actuators = np.array(rows, dtype=np.float32).reshape(mjm.nu, 6)
+                             mjm.actuator_gainprm[a, 0], *bias, *limits])
+            self._actuators = np.array(rows, dtype=np.float32).reshape(mjm.nu, 8)
         return self._actuators
 
     def servoForces(self, q: np.ndarray, q_dot: np.ndarray, u: np.ndarray) -> np.ndarray:
         """Each actuator's force at one state and command, as the cost computes it."""
         a = self.actuators.astype(float)
         qa, da = a[:, 0].astype(int), a[:, 1].astype(int)
-        return a[:, 2] * np.asarray(u, float) + a[:, 3] + a[:, 4] * q[qa] + a[:, 5] * q_dot[da]
+        tau = a[:, 2] * np.asarray(u, float) + a[:, 3] + a[:, 4] * q[qa] + a[:, 5] * q_dot[da]
+        return np.clip(tau, a[:, 6], a[:, 7])
 
     @property
     def goal(self) -> np.ndarray:
@@ -680,8 +690,12 @@ class LeapReorient(TaskBase):
         return None
 
     # -- cost ----------------------------------------------------------------
-    def calcCosts(self, sim, terminal: bool = False, out=None):
+    def calcCosts(self, sim, terminal: bool = False, out=None, goals=None):
         """Score every world of ``sim`` on the device; see ``TaskBase``.
+
+        ``goals`` optionally gives each world its own goal: an ``(N, len(goal))``
+        float32 device array of rows laid out like ``goal`` (see ``goalRow``).
+        Omitted, every world is scored against the task's own goal.
 
         Terms, matching ``grasp_reorient_cost_wp`` exactly:
 
@@ -730,11 +744,12 @@ class LeapReorient(TaskBase):
         if out is None:
             out = self._buffer("cost", n, device, wp.float32)
         g = self._gpu_arrays(device)
+        table, per_world = self._goalTable(goals, n, device)
         wp.launch(
             _leap_reorient_cost_kernel,
             dim=n,
-            inputs=[state.qpos, state.qvel, state.ctrl, state.site_xpos, g["goal"],
-                    g["indices"], g["weights"], g["actuators"], 1 if terminal else 0],
+            inputs=[state.qpos, state.qvel, state.ctrl, state.site_xpos, g["goal"], table, per_world,
+                    g["indices"], g["weights"], self._gpu_actuators(device), 1 if terminal else 0],
             outputs=[out],
         )
         return out
@@ -759,8 +774,11 @@ class LeapReorient(TaskBase):
             "vel": float(np.linalg.norm(vel)),
         }
 
-    def isSuccess(self, sim, out=None):
+    def isSuccess(self, sim, out=None, goals=None):
         """Every goal error below its threshold; see ``TaskBase.isSuccess``.
+
+        ``goals`` gives each world of a vectorized ``sim`` its own goal, as for
+        ``calcCosts``; a single simulator is always judged on the task's goal.
 
         A state with a NaN or inf anywhere — hand or object, position or
         velocity — is never a success, even when the object's own pose happens
@@ -784,11 +802,12 @@ class LeapReorient(TaskBase):
         if out is None:
             out = self._buffer("success", n, device, wp.bool)
         g = self._gpu_arrays(device)
+        table, per_world = self._goalTable(goals, n, device)
         thr = self.SUCCESS_THRESHOLDS
         wp.launch(
             _leap_success_kernel,
             dim=n,
-            inputs=[state.qpos, state.qvel, g["goal"], int(self.indices[0]),
+            inputs=[state.qpos, state.qvel, g["goal"], table, per_world, int(self.indices[0]),
                     int(self.indices[1]), float(thr["pos"]), float(thr["quat"]),
                     float(thr["vel"])],
             outputs=[out],
@@ -862,11 +881,46 @@ class LeapReorient(TaskBase):
             self._gpu = {
                 "device": str(device),
                 "goal": wp.array(self.goal, dtype=wp.float32, device=device),
+                # Stands in for the per-world table when there is none; never read.
+                "no_goals": wp.zeros((1, self.goal.size), dtype=wp.float32, device=device),
                 "indices": wp.array(self.indices, dtype=wp.int32, device=device),
                 "weights": wp.array(self.weights, dtype=wp.float32, device=device),
-                "actuators": wp.array(self.actuators, dtype=wp.float32, device=device),
             }
         return self._gpu
+
+    def _gpu_actuators(self, device: str):
+        """``actuators`` on the device, uploaded on first use and cached with the other arrays.
+
+        Kept out of ``_gpu_arrays`` because only the cost's servo-force term
+        needs it: the outcome kernels then also run on scenes whose actuators
+        ``actuators`` cannot describe (e.g. the RL scenes' activation dynamics).
+        """
+        import warp as wp
+
+        g = self._gpu_arrays(device)
+        if "actuators" not in g:
+            g["actuators"] = wp.array(self.actuators, dtype=wp.float32, device=device)
+        return g["actuators"]
+
+    def _goalTable(self, goals, n: int, device: str):
+        """``(table, per_world)`` kernel arguments for an optional per-world goal table."""
+        if goals is None:
+            return self._gpu_arrays(device)["no_goals"], 0
+        want = (n, self.goal.size)
+        if tuple(goals.shape) != want or str(goals.device) != str(self._gpu_arrays(device)["goal"].device):
+            raise ValueError(f"goals must be a {want} array on {device}, got "
+                             f"{tuple(goals.shape)} on {goals.device}")
+        return goals, 1
+
+    def goalRow(self, quat: np.ndarray) -> np.ndarray:
+        """``goal`` with its orientation replaced by ``quat`` (wxyz): one row of a goal table.
+
+        Position, home command and ``fallen_z`` stay the task's own; only the
+        orientation is sampled per episode. Does not change the task's goal.
+        """
+        row = self.goal.copy()
+        row[3:7] = self._unitQuat(quat)
+        return row
 
     def __repr__(self) -> str:
         return (
@@ -880,6 +934,14 @@ class LeapReorient(TaskBase):
 try:
     import warp as wp
 
+    @wp.func
+    def _goal_at(goal: wp.array(dtype=float), goals: wp.array2d(dtype=float),
+                 per_world: int, n: int, k: int):
+        """Entry ``k`` of world ``n``'s goal: its own row, or the shared vector."""
+        if per_world == 1:
+            return goals[n, k]
+        return goal[k]
+
     @wp.kernel
     def _leap_reorient_cost_kernel(
         qpos: wp.array2d(dtype=float),          # (N, nq)
@@ -887,9 +949,11 @@ try:
         ctrl: wp.array2d(dtype=float),          # (N, nu)
         site_xpos: wp.array2d(dtype=wp.vec3),   # (N, nsite)
         goal: wp.array(dtype=float),
+        goals: wp.array2d(dtype=float),         # (N, len(goal)) when per_world
+        per_world: int,
         indices: wp.array(dtype=int),
         weights: wp.array(dtype=float),
-        actuators: wp.array2d(dtype=float),     # (nu, 6), see LeapReorient.actuators
+        actuators: wp.array2d(dtype=float),     # (nu, 8), see LeapReorient.actuators
         terminal: int,
         out: wp.array(dtype=float),             # (N,)
     ):
@@ -902,8 +966,10 @@ try:
         p_obj = wp.vec3(qpos[n, obj_q], qpos[n, obj_q + 1], qpos[n, obj_q + 2])
         quat_obj = wp.vec4(qpos[n, obj_q + 3], qpos[n, obj_q + 4],
                            qpos[n, obj_q + 5], qpos[n, obj_q + 6])
-        p_target = wp.vec3(goal[0], goal[1], goal[2])
-        q_target = wp.vec4(goal[3], goal[4], goal[5], goal[6])
+        p_target = wp.vec3(_goal_at(goal, goals, per_world, n, 0), _goal_at(goal, goals, per_world, n, 1),
+                           _goal_at(goal, goals, per_world, n, 2))
+        q_target = wp.vec4(_goal_at(goal, goals, per_world, n, 3), _goal_at(goal, goals, per_world, n, 4),
+                           _goal_at(goal, goals, per_world, n, 5), _goal_at(goal, goals, per_world, n, 6))
 
         dot = wp.dot(q_target, quat_obj)
         c_quat = 1.0 - dot * dot
@@ -919,7 +985,7 @@ try:
         c_joint = float(0.0)
         c_joint_velo = float(0.0)
         for i in range(n_manip):
-            dq = qpos[n, robot_q + i] - goal[7 + i]
+            dq = qpos[n, robot_q + i] - _goal_at(goal, goals, per_world, n, 7 + i)
             c_joint += dq * dq
             dv = qvel[n, robot_q + i]
             c_joint_velo += dv * dv
@@ -929,15 +995,17 @@ try:
             c_contact += wp.length(p_obj - site_xpos[n, indices[i]])
 
         fallen = float(0.0)
-        if qpos[n, obj_q + 2] < goal[7 + n_manip]:
+        if qpos[n, obj_q + 2] < _goal_at(goal, goals, per_world, n, 7 + n_manip):
             fallen = 1.0
 
-        # Squared servo force: gain * ctrl + bias0 + bias1 * q + bias2 * q_dot.
+        # Squared servo force: gain * ctrl + bias0 + bias1 * q + bias2 * q_dot,
+        # clipped to the actuator's forcerange.
         c_ctrl = float(0.0)
         for a in range(actuators.shape[0]):
             tau = (actuators[a, 2] * ctrl[n, a] + actuators[a, 3]
                    + actuators[a, 4] * qpos[n, int(actuators[a, 0])]
                    + actuators[a, 5] * qvel[n, int(actuators[a, 1])])
+            tau = wp.clamp(tau, actuators[a, 6], actuators[a, 7])
             c_ctrl += tau * tau
 
         if terminal == 1:
@@ -959,6 +1027,8 @@ try:
         qpos: wp.array2d(dtype=float),   # (N, nq)
         qvel: wp.array2d(dtype=float),   # (N, nv)
         goal: wp.array(dtype=float),     # target pos(3) + quat(4) lead the vector
+        goals: wp.array2d(dtype=float),  # (N, len(goal)) when per_world
+        per_world: int,
         obj_q: int,
         obj_v: int,
         pos_thr: float,
@@ -968,11 +1038,13 @@ try:
     ):
         """Device twin of goalErrors + the threshold test, one world per thread."""
         n = wp.tid()
-        d = wp.vec3(qpos[n, obj_q] - goal[0], qpos[n, obj_q + 1] - goal[1],
-                    qpos[n, obj_q + 2] - goal[2])
+        d = wp.vec3(qpos[n, obj_q] - _goal_at(goal, goals, per_world, n, 0),
+                    qpos[n, obj_q + 1] - _goal_at(goal, goals, per_world, n, 1),
+                    qpos[n, obj_q + 2] - _goal_at(goal, goals, per_world, n, 2))
         quat = wp.vec4(qpos[n, obj_q + 3], qpos[n, obj_q + 4],
                        qpos[n, obj_q + 5], qpos[n, obj_q + 6])
-        dot = wp.dot(quat, wp.vec4(goal[3], goal[4], goal[5], goal[6]))
+        dot = wp.dot(quat, wp.vec4(_goal_at(goal, goals, per_world, n, 3), _goal_at(goal, goals, per_world, n, 4),
+                                   _goal_at(goal, goals, per_world, n, 5), _goal_at(goal, goals, per_world, n, 6)))
         speed2 = float(0.0)
         for i in range(6):
             speed2 += qvel[n, obj_v + i] * qvel[n, obj_v + i]
@@ -1008,6 +1080,7 @@ try:
         out[n] = bad
 
 except ImportError:  # pragma: no cover - warp is optional for the host path
+    _goal_at = None
     _leap_reorient_cost_kernel = None
     _leap_success_kernel = None
     _leap_failure_kernel = None

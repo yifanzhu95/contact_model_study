@@ -1,0 +1,1207 @@
+{
+  "schema_version": 4,
+  "planning_only": false,
+  "execution_qualified": false,
+  "task": {
+    "name": "cube_reorient_goal20_fixed",
+    "goal_table_path": "/home/weihao/Documents/ChatGPT/contact modle/reports/rl_goal20_initbank_5mm_2026-11-20_v1/goals20.npz",
+    "goal_table_sha256": "20cea5a1096bb758f27671353e900f1f87fbc44b344c69d954494489770522b0",
+    "goal_count": 20,
+    "position_m": [
+      0.02,
+      0.035,
+      0.085
+    ],
+    "quaternion_order": "wxyz",
+    "goal_sampling": "per world independent seeded permutation of all20 every20 episodes",
+    "goal_changes": "only on episode reset",
+    "episode_control_steps": 500,
+    "success_terminal": false,
+    "finite_deadline_is_terminal_for_training": true,
+    "timeout_bootstrap": false,
+    "strict": {
+      "position_L2_lt_m": 0.02,
+      "quat_metric": "1-dot(q_object,q_goal)^2",
+      "quat_metric_lt": 0.04,
+      "legacy_object_six_velocity_L2_lt": 10.0
+    },
+    "drop": "object center z<0; nonfinite physics separately technical fault",
+    "step0": "diagnostic only; main arrival checks post-action steps1..500",
+    "native_task_name": "cube_reorient",
+    "native_goal_difficulty": 4,
+    "legacy_goal_sampler_bypassed_by_frozen_goal_table": true
+  },
+  "physics": {
+    "physics_dt": 0.004,
+    "control_dt": 0.064,
+    "substeps": 16,
+    "control_Hz": 15.625,
+    "physics_Hz": 250,
+    "gravity": [
+      0,
+      0,
+      -9.81
+    ],
+    "train_scene": "/home/weihao/Documents/ChatGPT/contact modle/reports/rl_goal20_equalstage_1000_500_2026-11-23_v1/final_M1_M6_C6_70g_execution_20261125_v1/lane/models/scene_rollout.xml",
+    "train_scene_sha256": "0e7c36df1901f176098c777ad2fd4a3a8984fd620e3bfc54031ac870a1ef296d",
+    "scene_role": "rollout",
+    "hand_acc": "high",
+    "obj_acc": "high",
+    "nominal_collision_geoms": 30,
+    "full_scene_for_training": false,
+    "object_edge_m": 0.07,
+    "object_mass_kg": 0.07,
+    "object_inertia": [
+      5.716666666666668e-05,
+      5.716666666666668e-05,
+      5.716666666666668e-05
+    ],
+    "actuator_kp": "per-joint calibrated values; see model",
+    "actuator_kv": "per-joint calibrated values; see model",
+    "joint_viscous_damping": "per-joint calibrated",
+    "joint_armature": "per-joint calibrated",
+    "explicit_actuator_force_limits": true,
+    "servo_delay_steps": 0,
+    "servo_EMA": false,
+    "target_interpolation": false,
+    "controller_DR": false,
+    "nominal_torsional_mu": 0.005,
+    "nominal_rolling_mu": 0.0001,
+    "nominal_solref": [
+      0.02,
+      1.0
+    ],
+    "nominal_solimp": [
+      0.9,
+      0.95,
+      0.001,
+      0.5,
+      2.0
+    ],
+    "actuator_dynamics": "filterexact",
+    "activation_state_width": 16,
+    "nominal_sliding_mu_by_surface": {
+      "cube": 0.3,
+      "fingertips": 0.5,
+      "palm": 0.4,
+      "fingers": 0.4
+    }
+  },
+  "initialization": {
+    "train_bank": "/home/weihao/Documents/ChatGPT/contact modle/reports/rl_goal20_equalstage_1000_500_2026-11-23_v1/final_M1_M6_C6_70g_execution_20261125_v1/lane/initialization_xy/train.npz",
+    "train_sha256": "38f7147a2983b1bc1ec78de6b473957135c4a36392a38353d536d296736ada16",
+    "train_rows": 4096,
+    "source": "new70g M5/full calibrated tight_v1; all same raw candidates qualified; multiGPU preparation, common frozen bank for all arms/seeds",
+    "position_from_first_update": true,
+    "input_xy_m": [
+      -0.005,
+      0.005
+    ],
+    "input_extra_z_m": 0,
+    "train_distribution": "16x16 XY strata,16 projected historical raw samples per stratum, then M5/full re-preparation",
+    "hand_q_randomization": false,
+    "orientation_randomization": false,
+    "velocity_injection": false,
+    "natural_preparation_motion_preserved": true,
+    "extra_settling_at_episode_reset_s": 0.0,
+    "reset_fields": [
+      "qpos23",
+      "qvel22",
+      "control16",
+      "actuator activation16",
+      "software target integrator",
+      "goal",
+      "episode clock",
+      "history copies of reset observation",
+      "previous action zero",
+      "reward episode bookkeeping",
+      "backend warm starts"
+    ],
+    "bank_policy": "same NEW prepared q/v/u/act for all recipes; no per-model or policy-success filtering",
+    "distribution_claim": "\u00b15mm applies BEFORE physical preparation; prepared state is not uniform XY and has natural Z variation",
+    "prepared_position_std_mm": [
+      3.6336926179553166,
+      2.8641645004653173,
+      2.6987459461517944
+    ],
+    "randomized_geometry_reset_status": "not qualified on native M2/M6; CPU short diagnostic is not native qualification",
+    "settling_decision": "no automatic .256s settling adoption; compare direct reset vs fixed-command settling only if native reset diagnostics justify it; freeze one explicit protocol across recipe comparisons",
+    "activation_state_required": true,
+    "raw_hand_reference": "Original frozen task q/control preserved; hardware qref is not substituted into this contact geometry",
+    "activation_initialization": "act0 equals original fixed preparation control; captured act retained"
+  },
+  "DR": {
+    "schedule": "staged",
+    "phase_nominal": {
+      "P": false,
+      "G": false,
+      "K": false,
+      "fingertip_mesh": false,
+      "position": true
+    },
+    "phase_DR": {
+      "P": true,
+      "G": true,
+      "K": true,
+      "fingertip_mesh": true,
+      "position": true
+    },
+    "mass_inertia_multiplier": [
+      0.6,
+      1.4
+    ],
+    "mass_actual_kg": [
+      0.042,
+      0.098
+    ],
+    "sliding_friction_multiplier": [
+      0.1,
+      1.9
+    ],
+    "torsional_rolling_friction_randomized": false,
+    "friction_scope": "COMMON0.1..1.9 multiplier on each new surface-specific nominal sliding coefficient; floor fixed",
+    "box_scale": [
+      0.95,
+      1.05
+    ],
+    "box_count": 24,
+    "tau_M2_M6_s": [
+      0.016,
+      0.024
+    ],
+    "tau_M1_if_used_s": [
+      0.008,
+      0.012
+    ],
+    "damping_ratio": [
+      0.8,
+      1.2
+    ],
+    "mesh_scales": [
+      0.95,
+      0.9624999999999999,
+      0.975,
+      0.9874999999999999,
+      1.0,
+      1.0125,
+      1.025,
+      1.0374999999999999,
+      1.05
+    ],
+    "mesh_probabilities": [
+      0.1111111111111111,
+      0.1111111111111111,
+      0.1111111111111111,
+      0.1111111111111111,
+      0.1111111111111111,
+      0.1111111111111111,
+      0.1111111111111111,
+      0.1111111111111111,
+      0.1111111111111111
+    ],
+    "mesh_tips": [
+      "if_tip",
+      "mf_tip",
+      "rf_tip",
+      "th_tip"
+    ],
+    "mesh_anchor": "nominal compiled collision-mesh reference center in finger body frame; engineering proxy, not measured pad contact center",
+    "mesh_mode": "uniform 3-axis scaling, same scale four tips, compiled geometry variants",
+    "mesh_inertia_change": false,
+    "mesh_Gbox_independent": true,
+    "noncontact_asset_holders": 20,
+    "per_world_static": true,
+    "resample_each_episode": false,
+    "canonical_domain_support_worlds": 4096,
+    "domain_fairness": "same per-seed4096 world-domain rows;2048 PGK latent draws repeated in adjacent pairs, mesh IDs sampled separately;8192 repeats complete4096 support twice; equal weights,not8192 independent domains",
+    "control_or_observation_DR": false,
+    "MPC_data": false,
+    "mesh_position_compensation": "raw_geom_pos += nominal_compiled_geom_pos - scaled_uncompensated_compiled_geom_pos; verify body-frame vertices x_new=c+s*(x_old-c)",
+    "sliding_friction_actual_mu_by_surface": {
+      "cube": [
+        0.03,
+        0.57
+      ],
+      "fingertips": [
+        0.05,
+        0.95
+      ],
+      "palm": [
+        0.04,
+        0.76
+      ],
+      "fingers": [
+        0.04,
+        0.76
+      ]
+    },
+    "activation_reset_and_restore_required": true
+  },
+  "sampling": {
+    "num_envs": 8192,
+    "rollout": 32,
+    "samples_per_update": 262144,
+    "minibatches": 8,
+    "samples_per_minibatch": 32768,
+    "selection_status": "Fixed8192x32 for this paired campaign; no sampler search in this batch",
+    "resolution_rule": "One independent run per GPU; both recipes use the same8192x32 batch"
+  },
+  "ppo": {
+    "num_steps_per_env": 32,
+    "obs_groups": {
+      "actor": [
+        "actor"
+      ],
+      "critic": [
+        "critic"
+      ]
+    },
+    "save_interval": 50,
+    "logger": "tensorboard",
+    "check_for_nan": true,
+    "torch_compile_mode": null,
+    "actor": {
+      "class_name": "MLPModel",
+      "hidden_dims": [
+        512,
+        512,
+        256
+      ],
+      "activation": "elu",
+      "obs_normalization": true,
+      "distribution_cfg": {
+        "class_name": "GaussianDistribution",
+        "init_std": 0.7,
+        "std_type": "scalar",
+        "std_range": [
+          0.05,
+          1.0
+        ],
+        "learn_std": true
+      },
+      "output_activation": "linear",
+      "observation_normalizer": {
+        "kind": "EmpiricalNormalization",
+        "epsilon": 0.01,
+        "update_during_training": true,
+        "frozen_during_evaluation": true
+      },
+      "input_dim": 159
+    },
+    "critic": {
+      "class_name": "MLPModel",
+      "hidden_dims": [
+        512,
+        512,
+        256
+      ],
+      "activation": "elu",
+      "obs_normalization": true,
+      "distribution_cfg": null,
+      "output_activation": "linear",
+      "observation_normalizer": {
+        "kind": "EmpiricalNormalization",
+        "epsilon": 0.01,
+        "update_during_training": true,
+        "frozen_during_evaluation": true
+      },
+      "input_dim": 77
+    },
+    "algorithm": {
+      "class_name": "PPO",
+      "num_learning_epochs": 5,
+      "num_mini_batches": 8,
+      "clip_param": 0.2,
+      "gamma": 0.99,
+      "lam": 0.95,
+      "value_loss_coef": 1,
+      "entropy_coef": 0.003,
+      "learning_rate": 0.001,
+      "max_grad_norm": 1,
+      "optimizer": "adam",
+      "use_clipped_value_loss": true,
+      "schedule": "adaptive",
+      "desired_kl": 0.01,
+      "normalize_advantage_per_mini_batch": false,
+      "use_mixed_precision": false,
+      "rnd_cfg": null,
+      "symmetry_cfg": null,
+      "adam_betas": [
+        0.9,
+        0.999
+      ],
+      "adam_eps": 1e-08,
+      "adam_weight_decay": 0,
+      "advantage_normalization": "whole rollout",
+      "adaptive_lr_bounds": [
+        1e-05,
+        0.01
+      ],
+      "adaptive_lr_factor": 1.5,
+      "adaptive_lr_trigger": "KL>2*target: decrease; 0<KL<target/2: increase"
+    },
+    "multi_gpu": null
+  },
+  "observation": {
+    "profile": "reference53x3_critic77_adapted",
+    "actor_single_frame": 53,
+    "history_frames": 3,
+    "history_order": "oldest to newest, append post-step observation; reset fills all frames with same reset observation",
+    "actor_input": 159,
+    "critic_input": 77,
+    "critic_profile": "single53 + hand velocity16 + object world linear3/angular3 + actual object mass1/object sliding mu1; no hardcoded140g or0.5",
+    "actor_velocity": false,
+    "actor_clock": false,
+    "observation_noise": false,
+    "observation_delay": false,
+    "visual_pose_freeze": false,
+    "phase_privilege": false,
+    "rotation6": "first two matrix columns, concatenated column-major",
+    "relative_rotation": "R_goal @ R_object.T",
+    "frame": "world centered at our goal position; not reference hand coordinates"
+  },
+  "action": {
+    "num_actions": 16,
+    "distribution": "diagonal Gaussian in raw latent action",
+    "std_parameterization": "scalar parametrization per action dimension:16 learnable parameters, not one shared scalar",
+    "transform": "tanh",
+    "increment_rad": 0.064,
+    "integrator": "previous software target + increment*transformed raw action",
+    "lead_rad": null,
+    "substep_live_lead": false,
+    "native_ctrlrange_priority": true,
+    "target_history": "software integrator endpoint",
+    "train_stochastic": true,
+    "eval_deterministic_mean": true,
+    "PPO_log_probability": "raw latent Gaussian sample; deterministic decoder outside probability model"
+  },
+  "reward": {
+    "profile": "R0",
+    "global_scale": 0.064,
+    "first_success_bonus": 0.0,
+    "repeated_strict_success_weight": 5.0,
+    "progress_weight": 5.0,
+    "progress_clip_rad": 0.05,
+    "alive": 0.02,
+    "linear_velocity_L1_weight": -0.5,
+    "angle_distance_weight": -0.02,
+    "position_squared_weight": -20.0,
+    "drop": -30.0,
+    "action_rate_weight": 0.0,
+    "joint_limit_weight": 0.0,
+    "spin_weight": 0.0,
+    "wall_weight": 0.0,
+    "torque_weight": 0.0,
+    "cube_force_weight": 0.0,
+    "self_force_weight": 0.0,
+    "torque_saturation_weight": 0.0
+  },
+  "dose": {
+    "unit_controls": 262144,
+    "independent_cold_start": true,
+    "qualification_updates": 2,
+    "qualification_counts_towards_dose": true,
+    "nominal_stop": "latest contiguous raw500,10bins of50; episode-weighted SR/reward plateau",
+    "DR_stop": "latest contiguous raw300,6bins of50; episode-weighted SR/reward plateau",
+    "check_spacing_updates": 50,
+    "nominal_minimum_updates": 500,
+    "DR_minimum_updates": 300,
+    "fixed_optimal_final_update_count": null,
+    "resource_stop_is_partial_not_plateau": true,
+    "per_policy_includes_inherited_steps": false
+  },
+  "execution": {
+    "graph_capture": true,
+    "torch_compile": false,
+    "mixed_precision": false,
+    "torch_num_threads": 4,
+    "OMP_num_threads": 4,
+    "device": "cuda:0 on assigned host",
+    "training_GPU_processes_per_host": 1,
+    "multi_GPU_PPO": false,
+    "owned_checkpoints": "atomic each committed update plus phase boundary and every50 updates; include actuator activation",
+    "export_normalizers_frozen_copy": true,
+    "capacity_ncon_per_world": 100,
+    "capacity_nj_per_world": 300,
+    "capacity_policy": "qualify first; if capacity insufficient increase allocation only consistently within block before launching, write new allocation ID; never silently truncate contacts or change solver",
+    "namespace": "final_M1_M6_C6_70g_execution_20261125_v1",
+    "launch_authorized": true
+  },
+  "runtime": {
+    "mujoco": {
+      "version": "3.14.0",
+      "origin": "/home/weihao/Documents/ChatGPT/contact modle/reports/rl_speed10_M1_M2_M6_seeds2027_3037_2026-11-16_v1/isolated/site-packages"
+    },
+    "mujoco-warp": {
+      "version": "3.14.0",
+      "origin": "/home/weihao/Documents/ChatGPT/contact modle/reports/rl_speed10_M1_M2_M6_seeds2027_3037_2026-11-16_v1/isolated/site-packages"
+    },
+    "warp-lang": {
+      "version": "1.17.0",
+      "origin": "/home/weihao/Documents/ChatGPT/contact modle/contact_model_study_rl/.venv/gpu/lib/python3.12/site-packages"
+    },
+    "newton": {
+      "version": "1.6.0",
+      "origin": "/home/weihao/Documents/ChatGPT/contact modle/contact_model_study_rl/.venv/gpu/lib/python3.12/site-packages"
+    },
+    "comfree_warp": {
+      "version": "0.3.0",
+      "origin": "/home/weihao/Documents/ChatGPT/contact modle/reports/rl_speed10_M1_M2_M6_seeds2027_3037_2026-11-16_v1/isolated/site-packages"
+    },
+    "rsl-rl-lib": {
+      "version": "5.5.1",
+      "origin": "/home/weihao/Documents/ChatGPT/contact modle/contact_model_study_rsl/.venv/rsl/lib/python3.12/site-packages"
+    },
+    "torch": {
+      "version": "2.14.1+cu130",
+      "origin": "/home/weihao/Documents/ChatGPT/contact modle/contact_model_study_rl/.venv/gpu/lib/python3.12/site-packages"
+    },
+    "numpy": {
+      "version": "2.5.4",
+      "origin": "/home/weihao/Documents/ChatGPT/contact modle/contact_model_study_rl/.venv/gpu/lib/python3.12/site-packages"
+    }
+  },
+  "native_actuator_table": [
+    {
+      "index": 0,
+      "name": "if_mcp",
+      "joint_range": [
+        -0.0,
+        2.23
+      ],
+      "ctrl_range": [
+        -0.314,
+        2.23
+      ],
+      "gain": [
+        1.7260404051104778,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bias": [
+        0.0,
+        -1.7260404051104778,
+        -0.04994741852216071,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "damping": 0.03,
+      "armature": 0.003106219008073896,
+      "frictionloss": 0.029999999999999995,
+      "dyntype": "filterexact",
+      "time_constant_s": 0.00885062458722669,
+      "forcerange": [
+        -1.0,
+        1.0
+      ]
+    },
+    {
+      "index": 1,
+      "name": "if_rot",
+      "joint_range": [
+        -1.047,
+        1.047
+      ],
+      "ctrl_range": [
+        -1.047,
+        1.047
+      ],
+      "gain": [
+        1.1224499464751791,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bias": [
+        0.0,
+        -1.1224499464751791,
+        -0.015666475810370138,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "damping": 0.03,
+      "armature": 0.002223889165395705,
+      "frictionloss": 0.007870350847738327,
+      "dyntype": "filterexact",
+      "time_constant_s": 0.0020000000000000005,
+      "forcerange": [
+        -1.0,
+        1.0
+      ]
+    },
+    {
+      "index": 2,
+      "name": "if_pip",
+      "joint_range": [
+        -0.506,
+        1.885
+      ],
+      "ctrl_range": [
+        -0.506,
+        1.885
+      ],
+      "gain": [
+        2.3297636592788806,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bias": [
+        0.0,
+        -2.3297636592788806,
+        -0.0959725776451144,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "damping": 0.03,
+      "armature": 0.003440722334131601,
+      "frictionloss": 0.009276240638253743,
+      "dyntype": "filterexact",
+      "time_constant_s": 0.008891190993013094,
+      "forcerange": [
+        -1.0,
+        1.0
+      ]
+    },
+    {
+      "index": 3,
+      "name": "if_dip",
+      "joint_range": [
+        -0.366,
+        2.042
+      ],
+      "ctrl_range": [
+        -0.366,
+        2.042
+      ],
+      "gain": [
+        1.7850338437087616,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bias": [
+        0.0,
+        -1.7850338437087616,
+        -0.041582055228202255,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "damping": 0.03,
+      "armature": 0.001820050790739333,
+      "frictionloss": 0.003755346819682137,
+      "dyntype": "filterexact",
+      "time_constant_s": 0.010472315263084873,
+      "forcerange": [
+        -1.0,
+        1.0
+      ]
+    },
+    {
+      "index": 4,
+      "name": "mf_mcp",
+      "joint_range": [
+        -0.0,
+        2.23
+      ],
+      "ctrl_range": [
+        -0.314,
+        2.23
+      ],
+      "gain": [
+        1.715795009720726,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bias": [
+        0.0,
+        -1.715795009720726,
+        -0.12309771016854279,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "damping": 0.03,
+      "armature": 0.00575181474107105,
+      "frictionloss": 0.029999999999999995,
+      "dyntype": "filterexact",
+      "time_constant_s": 0.0020000000000000005,
+      "forcerange": [
+        -1.0,
+        1.0
+      ]
+    },
+    {
+      "index": 5,
+      "name": "mf_rot",
+      "joint_range": [
+        -1.047,
+        1.047
+      ],
+      "ctrl_range": [
+        -1.047,
+        1.047
+      ],
+      "gain": [
+        0.8508429296113311,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bias": [
+        0.0,
+        -0.8508429296113311,
+        -0.0025000000329751877,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "damping": 0.03,
+      "armature": 0.0013434412153259187,
+      "frictionloss": 0.006970977590693351,
+      "dyntype": "filterexact",
+      "time_constant_s": 0.0022300249024743714,
+      "forcerange": [
+        -1.0,
+        1.0
+      ]
+    },
+    {
+      "index": 6,
+      "name": "mf_pip",
+      "joint_range": [
+        -0.506,
+        1.885
+      ],
+      "ctrl_range": [
+        -0.506,
+        1.885
+      ],
+      "gain": [
+        1.8927224067837978,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bias": [
+        0.0,
+        -1.8927224067837978,
+        -0.07692345700485047,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "damping": 0.03,
+      "armature": 0.00328399309634087,
+      "frictionloss": 0.010750606227570212,
+      "dyntype": "filterexact",
+      "time_constant_s": 0.0070319934394036535,
+      "forcerange": [
+        -1.0,
+        1.0
+      ]
+    },
+    {
+      "index": 7,
+      "name": "mf_dip",
+      "joint_range": [
+        -0.366,
+        2.042
+      ],
+      "ctrl_range": [
+        -0.366,
+        2.042
+      ],
+      "gain": [
+        2.6608105837414233,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bias": [
+        0.0,
+        -2.6608105837414233,
+        -0.09912867495450231,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "damping": 0.03,
+      "armature": 0.003607587570304935,
+      "frictionloss": 0.02253533441460181,
+      "dyntype": "filterexact",
+      "time_constant_s": 0.008869675744623523,
+      "forcerange": [
+        -1.0,
+        1.0
+      ]
+    },
+    {
+      "index": 8,
+      "name": "rf_mcp",
+      "joint_range": [
+        -0.0,
+        2.23
+      ],
+      "ctrl_range": [
+        -0.314,
+        2.23
+      ],
+      "gain": [
+        1.6472020193842825,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bias": [
+        0.0,
+        -1.6472020193842825,
+        -0.06667638008814278,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "damping": 0.03,
+      "armature": 0.004991277375671727,
+      "frictionloss": 0.02999999999999007,
+      "dyntype": "filterexact",
+      "time_constant_s": 0.0020000000000000013,
+      "forcerange": [
+        -1.0,
+        1.0
+      ]
+    },
+    {
+      "index": 9,
+      "name": "rf_rot",
+      "joint_range": [
+        -1.047,
+        1.047
+      ],
+      "ctrl_range": [
+        -1.047,
+        1.047
+      ],
+      "gain": [
+        2.4344545224858347,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bias": [
+        0.0,
+        -2.4344545224858347,
+        -0.09447747415287838,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "damping": 0.03,
+      "armature": 0.006615322080709531,
+      "frictionloss": 0.023999829456346555,
+      "dyntype": "filterexact",
+      "time_constant_s": 0.0020000000000000005,
+      "forcerange": [
+        -1.0,
+        1.0
+      ]
+    },
+    {
+      "index": 10,
+      "name": "rf_pip",
+      "joint_range": [
+        -0.506,
+        1.885
+      ],
+      "ctrl_range": [
+        -0.506,
+        1.885
+      ],
+      "gain": [
+        1.886693824240446,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bias": [
+        0.0,
+        -1.886693824240446,
+        -0.07633918947167154,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "damping": 0.03,
+      "armature": 0.0033156398020036883,
+      "frictionloss": 0.00807115789993546,
+      "dyntype": "filterexact",
+      "time_constant_s": 0.006932141520497361,
+      "forcerange": [
+        -1.0,
+        1.0
+      ]
+    },
+    {
+      "index": 11,
+      "name": "rf_dip",
+      "joint_range": [
+        -0.366,
+        2.042
+      ],
+      "ctrl_range": [
+        -0.366,
+        2.042
+      ],
+      "gain": [
+        1.3220214019636716,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bias": [
+        0.0,
+        -1.3220214019636716,
+        -0.02051155952239511,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "damping": 0.03,
+      "armature": 0.0018132762335708254,
+      "frictionloss": 0.005881415739130816,
+      "dyntype": "filterexact",
+      "time_constant_s": 0.008091257440670085,
+      "forcerange": [
+        -1.0,
+        1.0
+      ]
+    },
+    {
+      "index": 12,
+      "name": "th_cmc",
+      "joint_range": [
+        -0.349,
+        2.094
+      ],
+      "ctrl_range": [
+        -0.349,
+        2.094
+      ],
+      "gain": [
+        2.3633866425374497,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bias": [
+        0.0,
+        -2.3633866425374497,
+        -0.14344861043327434,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "damping": 0.03,
+      "armature": 0.006204720753376942,
+      "frictionloss": 0.016839512504514275,
+      "dyntype": "filterexact",
+      "time_constant_s": 0.0021584603608100035,
+      "forcerange": [
+        -1.0,
+        1.0
+      ]
+    },
+    {
+      "index": 13,
+      "name": "th_axl",
+      "joint_range": [
+        -0.349,
+        2.094
+      ],
+      "ctrl_range": [
+        -0.349,
+        2.094
+      ],
+      "gain": [
+        2.3278243683242663,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bias": [
+        0.0,
+        -2.3278243683242663,
+        -0.06343761477657017,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "damping": 0.03,
+      "armature": 0.0025450951526581247,
+      "frictionloss": 0.020022560200022542,
+      "dyntype": "filterexact",
+      "time_constant_s": 0.013047642026484296,
+      "forcerange": [
+        -1.0,
+        1.0
+      ]
+    },
+    {
+      "index": 14,
+      "name": "th_mcp",
+      "joint_range": [
+        -0.47,
+        2.443
+      ],
+      "ctrl_range": [
+        -0.47,
+        2.443
+      ],
+      "gain": [
+        1.9001633086264682,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bias": [
+        0.0,
+        -1.9001633086264682,
+        -0.06430506275151483,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "damping": 0.03,
+      "armature": 0.0023569917699263966,
+      "frictionloss": 0.008084497551527035,
+      "dyntype": "filterexact",
+      "time_constant_s": 0.010620070478459462,
+      "forcerange": [
+        -1.0,
+        1.0
+      ]
+    },
+    {
+      "index": 15,
+      "name": "th_ipl",
+      "joint_range": [
+        -1.34,
+        1.88
+      ],
+      "ctrl_range": [
+        -1.34,
+        1.88
+      ],
+      "gain": [
+        2.4390590223262016,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bias": [
+        0.0,
+        -2.4390590223262016,
+        -0.05340619593446098,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "damping": 0.03,
+      "armature": 0.0024905071827279867,
+      "frictionloss": 0.006919457671390092,
+      "dyntype": "filterexact",
+      "time_constant_s": 0.010897619810048368,
+      "forcerange": [
+        -1.0,
+        1.0
+      ]
+    }
+  ],
+  "recipe_id": "C6",
+  "training_model": "M4",
+  "model_settings": {
+    "kind": "latest Kyle XPBD",
+    "relaxation": 1.0,
+    "xpbd_iterations": 30,
+    "source_blob": "489267c4558012b29a45d4e78e470d78c787ea04",
+    "train_allowed": true,
+    "geometry": "high/high",
+    "physics_dt": 0.004
+  },
+  "sampling_decision_applied": true,
+  "preparation_namespace": "final_M1_M6_C6_70g_execution_20261125_v1",
+  "training_ready": false,
+  "evaluation": {
+    "calibrated70g_solver_override": {
+      "padmm_tolerance": 1e-06,
+      "padmm_max_iterations": 1000,
+      "reason": "Resolve calibrated joint-friction impulse bounds; legacy profile unchanged"
+    }
+  }
+}

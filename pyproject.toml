@@ -40,6 +40,16 @@ kamino = [
     "trimesh",
     "fast-simplification",
 ]
+# RL (ContactModelStudy/RL, ContactModelStudy/Drivers/train_rl.py): RSL-RL PPO,
+# as the RL handoff (rl-handoff-20261215) ran it. Install on top of [kamino] in
+# contact_comfree2; torch is the CUDA 13.0 build
+# (--extra-index-url https://download.pytorch.org/whl/cu130).
+rl = [
+    "torch==2.14.1",
+    "rsl-rl-lib==5.5.1",
+    "tensordict==0.15.2",
+    "tensorboard",
+]
 
 [tool.setuptools.packages.find]
 where = ["."]

@@ -4,7 +4,8 @@ The eval simulator is the high-fidelity "real" world an episode is scored in.
 Every choice runs the eval MJCF at the timestep given. Two kinds:
 
 * **CPU simulators** (``EVAL_SIMS``): ``mujoco``, ``pinocchio``, ``drake``, each
-  with its default solver settings.
+  with its default solver settings. Drake cannot load the LEAP scenes: their
+  hand carries joint frictionloss (since 2026-12-21), which Drake does not model.
 * **GPU contact models** (``EVAL_PRESETS``): ``M1``-``M6``, exactly the rollout
   contact model of that name (``ContactModelPresets``), built with one world and
   wrapped in ``SingleWorld`` so it reads like a CPU simulator. Planning with one

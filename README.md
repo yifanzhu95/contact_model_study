@@ -43,6 +43,14 @@ are an `<include>` swap (`low` / `med` / `high` -> the corresponding
 `leap_right_hand_{accuracy}.xml`); all hand XMLs are kinematically identical, so
 rollout and eval scenes differ only in collision geometry.
 
+Since 2026-12-21 every hand XML uses the RL handoff's calibrated servos without
+its lag filter: per-joint kp, kv, armature and frictionloss, and a ±1 N·m torque
+limit (plain position servos, no actuator states). The previous hand files
+(kp 3, kv 0.01, armature 0.001, no friction or limit) are in
+`scenes/leap_backup_2026-12-21/`, and results from before then used them. Drake
+has no dry joint friction, so `--eval-sim drake` cannot load these scenes;
+ComFree v1 (M3) ignores joint frictionloss.
+
 Available convex-hull Duck baselines are `duck_low_high`, `duck_med_high`, and
 `duck_high_high`, where the middle token selects hand accuracy and `high` means
 the existing eight-hull Duck collision model. The FOAM study adds four object
@@ -285,6 +293,24 @@ python -m pytest tests -m "not slow"         # a few minutes; the full suite is 
 2. Repeat a subset of seeds to quantify non-bitwise-deterministic contact
    variation, then test physics parameter noise (geometry fidelity is wired).
 
+
+## Reinforcement learning (C6 PPO)
+
+`ContactModelStudy/RL` holds the RL handoff (release `rl-handoff-20261215`),
+ported into this repo: RSL-RL PPO policies trained with the C6 recipe on one
+contact model at a time, using the study's own simulators. It also holds the
+shared five-backend policy and the Kamino evaluation. The launcher is
+`ContactModelStudy/Drivers/train_rl.py`, the calibrated scenes are in
+`scenes/rl` and the specs and run registry are in `configs/rl`. Install with
+`pip install -e ".[rl]"`.
+
+```bash
+python ContactModelStudy/Drivers/train_rl.py train --model M2 --updates 1550 --out results/rl/m2_nominal --execute
+```
+
+See [ContactModelStudy/RL/README.md](ContactModelStudy/RL/README.md) for the
+commands, the model-ID mapping (the handoff's own documents number the models
+differently) and what the port changed.
 
 ---
 ## Quick Tests

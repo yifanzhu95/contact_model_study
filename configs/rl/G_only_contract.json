@@ -1,0 +1,31 @@
+{
+  "arm": "G",
+  "P_nominal": true,
+  "K_nominal": true,
+  "box_range": [
+    0.95,
+    1.05
+  ],
+  "mesh_scales": [
+    0.95,
+    0.9624999999999999,
+    0.975,
+    0.9875,
+    1.0,
+    1.0125,
+    1.025,
+    1.0375,
+    1.05
+  ],
+  "box_count": 24,
+  "four_tips_shared": true,
+  "mesh_and_box_draws_independent": true,
+  "hand_inertials_fixed": true,
+  "object_size_fixed": true,
+  "static_world_assignments": true,
+  "canonical_support": 4096,
+  "global_envs": 8192,
+  "rollout": 32,
+  "original_PG_geometry_seed_namespace_preserved": true,
+  "nominal_stage_world_reset": true
+}

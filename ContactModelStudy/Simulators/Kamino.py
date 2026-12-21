@@ -424,7 +424,7 @@ class Kamino(VectorizedSimulator):
         q_dst, d_dst = np.argsort(q_src).astype(np.int32), np.argsort(d_src).astype(np.int32)
 
         # Actuators, in MuJoCo control order, to Newton joint targets.
-        targets = []
+        targets, act_q, act_d = [], [], []
         n_target = int(self.control_template_size(model))
         for a in range(mjm.nu):
             if mjm.actuator_trntype[a] != mujoco.mjtTrn.mjTRN_JOINT:
@@ -432,7 +432,11 @@ class Kamino(VectorizedSimulator):
             jname = mujoco.mj_id2name(mjm, mujoco.mjtObj.mjOBJ_JOINT, int(mjm.actuator_trnid[a, 0]))
             (q0, _), (d0, _) = newton_joint[jname]
             targets.append(d0 if n_target == model.joint_dof_count else q0)
-        self._check_gains(np.asarray(targets))
+            act_q.append(q0), act_d.append(d0)
+        self._act_q = wp.array(np.asarray(act_q, dtype=np.int32), dtype=wp.int32, device=self.device)
+        self._act_d = wp.array(np.asarray(act_d, dtype=np.int32), dtype=wp.int32, device=self.device)
+        self._target_per_dof = n_target == model.joint_dof_count
+        self._check_gains(np.asarray(act_d))
 
         # Sites, in MuJoCo site-id order, to Newton shape indices (template-local).
         site_shape = {name: shape for name, shape in self._recorded_sites}
@@ -453,26 +457,80 @@ class Kamino(VectorizedSimulator):
         self._n_free = len(free_mj_q)
         self._targets = wp.array(np.asarray(targets, dtype=np.int32), dtype=wp.int32, device=dev)
         self._site_local = wp.array(np.asarray(site_local, dtype=np.int32), dtype=wp.int32, device=dev)
-        self._target_per_dof = n_target == model.joint_dof_count
 
     @staticmethod
     def control_template_size(model) -> int:
         return int(model.control().joint_target_q.shape[0])
 
-    def _check_gains(self, targets: np.ndarray) -> None:
-        """Newton's position-servo gains must be the MJCF actuators' ``kp``/``kv``."""
+    def _check_gains(self, dofs: np.ndarray) -> None:
+        """Newton's position servos must be the MJCF actuators: ``kp``/``kv``, the
+        ``forcerange`` torque limit, and the driven joints' armature and frictionloss.
+
+        Runs before the solver is built, since the solver's constraint rows
+        depend on each joint's target mode.
+
+        A force-limited actuator is not left to Newton's implicit servo: Kamino
+        would give its joint a bounded-effort row, and with the joint's frictionloss
+        row on the same axis the pair is linearly dependent, so the solve returns
+        NaN (the calibrated LEAP hand, duck eval scene at 0.5 ms). Instead its
+        joint runs in EFFORT mode and ``_solveStep`` applies MuJoCo's affine force,
+        ``gain * ctrl + bias0 + bias1 * q + bias2 * q_dot`` clipped to the
+        ``forcerange``, explicitly from the step's start state, as the RL handoff's
+        Kamino evaluation did.
+        """
+        import mujoco
+
         mjm = self.mjm
-        ke = self.model.joint_target_ke.numpy()[targets]
-        kd = self.model.joint_target_kd.numpy()[targets]
+
+        # ``dofs``: each actuator's template-local Newton DOF; every array set or
+        # checked here is per DOF.
+        def assign(arr, values):
+            host = arr.numpy()
+            for w in range(self.N):
+                host[w * self._nv_nw + dofs] = values
+            arr.assign(host)
+
+        ke = self.model.joint_target_ke.numpy()[dofs]
+        kd = self.model.joint_target_kd.numpy()[dofs]
         kp, kv = mjm.actuator_gainprm[:, 0], -mjm.actuator_biasprm[:, 2]
         if not (np.allclose(ke, kp) and np.allclose(kd, kv)):
             warnings.warn(f"Newton imported servo gains ke={ke}, kd={kd}; the MJCF has kp={kp}, kv={kv}. "
                           f"Using the MJCF's.", RuntimeWarning, stacklevel=3)
-            for arr, values in ((self.model.joint_target_ke, kp), (self.model.joint_target_kd, kv)):
-                host = arr.numpy()
-                for w in range(self.N):
-                    host[w * self._nv_nw + targets] = values
-                arr.assign(host)
+            assign(self.model.joint_target_ke, kp)
+            assign(self.model.joint_target_kd, kv)
+
+        # Newton's importer ignores an actuator's forcerange (it reads only a joint's
+        # actuatorfrcrange), so force-limited plain servos become explicit clipped
+        # ones. Actuators with activation dynamics (the RL handoff's lagged scenes)
+        # are left as they were, for the RL runtime's own Kamino subclass.
+        plain = ((mjm.actuator_gaintype == int(mujoco.mjtGain.mjGAIN_FIXED))
+                 & (mjm.actuator_biastype == int(mujoco.mjtBias.mjBIAS_AFFINE))
+                 & (mjm.actuator_dyntype == int(mujoco.mjtDyn.mjDYN_NONE))
+                 & (np.abs(mjm.actuator_gear[:, 0] - 1.0) < 1e-12))
+        limited = mjm.actuator_forcelimited.astype(bool) & plain
+        self._n_explicit = int(limited.sum())
+        if self._n_explicit:
+            mode = self.model.joint_target_mode.numpy()[dofs]
+            mode[limited] = int(self._newton.JointTargetMode.EFFORT)
+            assign(self.model.joint_target_mode, mode)
+            limit = self.model.joint_effort_limit.numpy()[dofs]
+            limit[limited] = np.abs(mjm.actuator_forcerange[limited]).max(axis=1)
+            assign(self.model.joint_effort_limit, limit)
+            f32 = lambda x: wp.array(np.asarray(x, dtype=np.float32), dtype=wp.float32, device=self.device)
+            self._servo = dict(
+                explicit=wp.array(limited.astype(np.int32), dtype=wp.int32, device=self.device),
+                gain=f32(mjm.actuator_gainprm[:, 0]), bias=wp.array(
+                    mjm.actuator_biasprm[:, :3].astype(np.float32), dtype=wp.vec3, device=self.device),
+                lo=f32(np.where(limited, mjm.actuator_forcerange[:, 0], -np.inf)),
+                hi=f32(np.where(limited, mjm.actuator_forcerange[:, 1], np.inf)))
+
+        # Armature and frictionloss come straight from Newton's importer; check them.
+        mj_dofs = mjm.jnt_dofadr[mjm.actuator_trnid[:, 0]]
+        for attr, want in (("joint_armature", mjm.dof_armature[mj_dofs]),
+                           ("joint_friction", mjm.dof_frictionloss[mj_dofs])):
+            got = getattr(self.model, attr).numpy()[dofs]
+            if not np.allclose(got, want, rtol=1e-5, atol=1e-9):
+                raise RuntimeError(f"Newton imported {attr}={got}; the MJCF has {want}")
 
     def _makeSolver(self, linear: str):
         newton, cfg = self._newton, self.config
@@ -585,6 +643,13 @@ class Kamino(VectorizedSimulator):
                   inputs=[self.ctrl_wp, self._targets, self.model.joint_dof_world_start
                           if self._target_per_dof else self.model.joint_coord_world_start],
                   outputs=[self.control.joint_target_q], device=self.device)
+        if self._n_explicit:
+            sv = self._servo
+            wp.launch(_clipped_servo_kernel, dim=(self.N, self.nu),
+                      inputs=[self.ctrl_wp, sv["explicit"], self._act_q, self._act_d, sv["gain"], sv["bias"],
+                              sv["lo"], sv["hi"], self.model.joint_coord_world_start,
+                              self.model.joint_dof_world_start, self.state_0.joint_q, self.state_0.joint_qd],
+                      outputs=[self.control.joint_f], device=self.device)
         self.state_0.clear_forces()
         if self._collision is not None:
             self._collision.collide(self.state_0, self._contacts)
@@ -746,6 +811,55 @@ class Kamino(VectorizedSimulator):
         self.state_0 = self.state_1 = self.control = None
 
 
+    def ResetWorlds(self, ids, q, q_dot=None, u=None) -> None:
+        """Reset only the worlds in ``ids``, through Kamino's masked FK reset.
+
+        The other worlds' bodies, solver buffers, clocks and contact peaks are
+        untouched. Joint targets need no reset: every step rewrites them from
+        ``ctrl``.
+
+        Raises:
+            RuntimeError: If the FK reset did not converge in a reset world.
+        """
+        ids, q, q_dot, u = self._resetRows(ids, q, q_dot, u)
+        dev, m = self.device, self.model
+        ids_wp = wp.array(ids, dtype=wp.int32, device=dev)
+        for src, dst in ((q, self.qpos_wp), (q_dot, self.qvel_wp), (u, self.ctrl_wp)):
+            wp.launch(_scatter_rows_kernel, dim=src.shape,
+                      inputs=[ids_wp, wp.array(src, dtype=wp.float32, device=dev)], outputs=[dst], device=dev)
+        # The joint-space scratch is rebuilt for every world, but only the masked
+        # worlds read it.
+        wp.launch(_mujoco_to_newton_kernel, dim=self.N,
+                  inputs=[self.qpos_wp, self.qvel_wp, m.joint_coord_world_start, m.joint_dof_world_start,
+                          self._q_src, self._d_src, *self._free, self._n_free],
+                  outputs=[self._reset_q, self._reset_qd], device=dev)
+        # One entry per world plus Newton's global world, which is never reset.
+        mask = np.zeros(self.N + 1, dtype=bool)
+        mask[ids] = True
+        self._reset_success.zero_()
+        self.solver.reset(self.state_0, world_mask=wp.array(mask, dtype=wp.bool, device=dev),
+                          config=self._reset_config, success_mask=self._reset_success)
+        ok = self._reset_success.numpy()[ids]
+        if not ok.all():
+            raise RuntimeError(f"Kamino's FK reset did not converge in worlds {ids[~ok].tolist()}")
+        # state_1 is the step's output buffer and already equals state_0 in the
+        # other worlds, so a full copy changes only the reset ones.
+        self.state_1.assign(self.state_0)
+        wp.launch(_reset_counters_kernel, dim=ids.size, inputs=[ids_wp],
+                  outputs=[self._time_wp, self._contact_peak], device=dev)
+        self._refreshMirror()
+
+
+    def CheckCapacity(self) -> None:
+        """Raise when a world has reached its contact capacity since its last reset."""
+        cap = self.contact_capacity
+        peak = self._contact_peak.numpy()
+        if cap and (peak >= cap).any():
+            raise RuntimeError(f"Kamino: {int((peak >= cap).sum())} world(s) reached the contact capacity "
+                               f"of {cap}; raise max_contacts_per_world.")
+
+
+
 # -- kernels --------------------------------------------------------------------
 @wp.kernel
 def _broadcast_kernel(src: wp.array(dtype=float), dst: wp.array2d(dtype=float)):
@@ -769,6 +883,24 @@ def _advance_time_kernel(dt: float, time: wp.array(dtype=float)):
 def _assign_ctrl_kernel(U: wp.array3d(dtype=float), t: int, ctrl: wp.array2d(dtype=float)):
     n, a = wp.tid()
     ctrl[n, a] = U[n, t, a]
+
+
+@wp.kernel
+def _clipped_servo_kernel(ctrl: wp.array2d(dtype=float), explicit: wp.array(dtype=wp.int32),
+                          act_q: wp.array(dtype=wp.int32), act_d: wp.array(dtype=wp.int32),
+                          gain: wp.array(dtype=float), bias: wp.array(dtype=wp.vec3),
+                          lo: wp.array(dtype=float), hi: wp.array(dtype=float),
+                          coord_start: wp.array(dtype=wp.int32), dof_start: wp.array(dtype=wp.int32),
+                          joint_q: wp.array(dtype=float), joint_qd: wp.array(dtype=float),
+                          joint_f: wp.array(dtype=float)):
+    """MuJoCo's affine actuator force, clipped to its forcerange, as a joint effort."""
+    n, a = wp.tid()
+    if explicit[a] == 0:
+        return
+    d = dof_start[n] + act_d[a]
+    b = bias[a]
+    f = gain[a] * ctrl[n, a] + b[0] + b[1] * joint_q[coord_start[n] + act_q[a]] + b[2] * joint_qd[d]
+    joint_f[d] = wp.clamp(f, lo[a], hi[a])
 
 
 @wp.kernel
@@ -847,3 +979,20 @@ def _site_kernel(
     if body >= 0:
         xf = wp.transform_multiply(body_q[body], xf)
     site_xpos[n, s] = wp.transform_get_translation(xf)
+
+
+@wp.kernel
+def _scatter_rows_kernel(ids: wp.array(dtype=wp.int32), src: wp.array2d(dtype=float),
+                         dst: wp.array2d(dtype=float)):
+    k, i = wp.tid()
+    dst[ids[k], i] = src[k, i]
+
+
+
+@wp.kernel
+def _reset_counters_kernel(ids: wp.array(dtype=wp.int32), time: wp.array(dtype=float),
+                           peak: wp.array(dtype=wp.int32)):
+    k = wp.tid()
+    time[ids[k]] = 0.0
+    peak[ids[k]] = 0
+

@@ -95,11 +95,18 @@ Naming Conventions
 
     <!-- actuator defaults -->
     <position kp="3.0" kv="0.01" />
-    <!-- Joint damping + rotor inertia, matched to the hardware (damping 0.3 -> 0.03,
-    2026-12-19). Every simulator in ContactModelStudy reads both from this file
-    (Pinocchio and Drake through Utils/MjcfModelInfo.py, Kamino through Newton's
-    importer), so nothing in code mirrors them. The total velocity gain on each
-    finger joint is this damping (0.03) plus the position actuator's kv (0.01): 0.04.
+    <!-- Joint damping, matched to the hardware (damping 0.3 -> 0.03, 2026-12-19).
+    Every simulator in ContactModelStudy reads the joint and actuator values from
+    this file (Pinocchio and Drake through Utils/MjcfModelInfo.py, Kamino through
+    Newton's importer), so nothing in code mirrors them.
+    The kp="3" kv="0.01" and armature="0.001" defaults here are overridden per joint
+    (2026-12-21): each <joint> below sets the RL handoff's calibrated armature and
+    frictionloss, and each <position> actuator its calibrated kp, kv and a +-1 N*m
+    torque limit (values from scenes/rl/models/hand_*.xml). The handoff's first-order
+    lag filter (dyntype="filterexact", 16 activation states) is deliberately left
+    out: these stay plain position servos with na = 0. The pre-calibration files are
+    in scenes/leap_backup_2026-12-21/. Drake has no dry joint friction, so it cannot
+    load this hand.
     The legacy contact_study/tasks/grasp_reorient.py still hardcodes the old
     _JOINT_DAMPING = 0.3; it is not used by the current code.
     <freejoint> ignores class defaults, so the "obj" cube is untouched by both. -->
@@ -229,28 +236,28 @@ Naming Conventions
   <!-- actuators -->
   <actuator>
     <!-- index -->
-    <position name="if_mcp_act" joint="if_mcp" class="mcp" />
-    <position name="if_rot_act" joint="if_rot" class="rot" />
-    <position name="if_pip_act" joint="if_pip" class="pip" />
-    <position name="if_dip_act" joint="if_dip" class="dip" />
+    <position name="if_mcp_act" joint="if_mcp" class="mcp" kp="1.7260404" kv="0.049947419" forcelimited="true" forcerange="-1 1" />
+    <position name="if_rot_act" joint="if_rot" class="rot" kp="1.1224499" kv="0.015666476" forcelimited="true" forcerange="-1 1" />
+    <position name="if_pip_act" joint="if_pip" class="pip" kp="2.3297637" kv="0.095972578" forcelimited="true" forcerange="-1 1" />
+    <position name="if_dip_act" joint="if_dip" class="dip" kp="1.7850338" kv="0.041582055" forcelimited="true" forcerange="-1 1" />
 
     <!-- middle -->
-    <position name="mf_mcp_act" joint="mf_mcp" class="mcp" />
-    <position name="mf_rot_act" joint="mf_rot" class="rot" />
-    <position name="mf_pip_act" joint="mf_pip" class="pip" />
-    <position name="mf_dip_act" joint="mf_dip" class="dip" />
+    <position name="mf_mcp_act" joint="mf_mcp" class="mcp" kp="1.715795" kv="0.12309771" forcelimited="true" forcerange="-1 1" />
+    <position name="mf_rot_act" joint="mf_rot" class="rot" kp="0.85084293" kv="0.0025" forcelimited="true" forcerange="-1 1" />
+    <position name="mf_pip_act" joint="mf_pip" class="pip" kp="1.8927224" kv="0.076923457" forcelimited="true" forcerange="-1 1" />
+    <position name="mf_dip_act" joint="mf_dip" class="dip" kp="2.6608106" kv="0.099128675" forcelimited="true" forcerange="-1 1" />
 
     <!-- ring -->
-    <position name="rf_mcp_act" joint="rf_mcp" class="mcp" />
-    <position name="rf_rot_act" joint="rf_rot" class="rot" />
-    <position name="rf_pip_act" joint="rf_pip" class="pip" />
-    <position name="rf_dip_act" joint="rf_dip" class="dip" />
+    <position name="rf_mcp_act" joint="rf_mcp" class="mcp" kp="1.647202" kv="0.06667638" forcelimited="true" forcerange="-1 1" />
+    <position name="rf_rot_act" joint="rf_rot" class="rot" kp="2.4344545" kv="0.094477474" forcelimited="true" forcerange="-1 1" />
+    <position name="rf_pip_act" joint="rf_pip" class="pip" kp="1.8866938" kv="0.076339189" forcelimited="true" forcerange="-1 1" />
+    <position name="rf_dip_act" joint="rf_dip" class="dip" kp="1.3220214" kv="0.02051156" forcelimited="true" forcerange="-1 1" />
 
     <!-- thumb -->
-    <position name="th_cmc_act" joint="th_cmc" class="thumb_cmc" />
-    <position name="th_axl_act" joint="th_axl" class="thumb_axl" />
-    <position name="th_mcp_act" joint="th_mcp" class="thumb_mcp" />
-    <position name="th_ipl_act" joint="th_ipl" class="thumb_ipl" />
+    <position name="th_cmc_act" joint="th_cmc" class="thumb_cmc" kp="2.3633866" kv="0.14344861" forcelimited="true" forcerange="-1 1" />
+    <position name="th_axl_act" joint="th_axl" class="thumb_axl" kp="2.3278244" kv="0.063437615" forcelimited="true" forcerange="-1 1" />
+    <position name="th_mcp_act" joint="th_mcp" class="thumb_mcp" kp="1.9001633" kv="0.064305063" forcelimited="true" forcerange="-1 1" />
+    <position name="th_ipl_act" joint="th_ipl" class="thumb_ipl" kp="2.439059" kv="0.053406196" forcelimited="true" forcerange="-1 1" />
   </actuator>
 
   <!-- sensors -->
@@ -303,7 +310,7 @@ Naming Conventions
         <body name="if_bs" pos="-0.007 0.023 -0.0187" quat="0.5 0.5 0.5 -0.5">
           <inertial pos="-0.022516 0.033882 0.016359" quat="0.388092 0.677951 -0.247713 0.573067"
             mass="0.044" diaginertia="1.74972e-05 1.61504e-05 7.21342e-06" />
-          <joint name="if_mcp" class="mcp" />
+          <joint name="if_mcp" class="mcp" armature="0.003106219" frictionloss="0.03" />
           <geom name="if_bs_visual" pos="0.0084 0.0077 0.01465" quat="1 0 0 0" class="visual"
             mesh="base" />
           <geom name="if_bs_collision_1" fromto="0.006 0.018 0.0017 0.006 0.018 0.0277" class="plate" />
@@ -321,7 +328,7 @@ Naming Conventions
           <body name="if_px" pos="-0.0122 0.0381 0.0145" quat="0.500003 -0.5 -0.499997 0.5">
             <inertial pos="0.0075 -0.0002 -0.011" quat="0 0.707107 0 0.707107" mass="0.032"
               diaginertia="4.8853e-06 4.3733e-06 3.0933e-06" />
-            <joint name="if_rot" class="rot" />
+            <joint name="if_rot" class="rot" armature="0.0022238892" frictionloss="0.0078703508" />
             <geom name="if_px_visual" pos="0.0096 0.0002 0.0007" quat="0.500003 -0.5 -0.5 -0.499997"
               class="visual" mesh="proximal" />
             <geom name="if_px_collision" fromto="0.0025 -0.0002 -0.011 0.0125 -0.0002 -0.011"
@@ -330,7 +337,7 @@ Naming Conventions
             <body name="if_md" pos="0.015 0.0143 -0.013" quat="0.500003 0.5 -0.5 0.499997">
               <inertial pos="0.0054215 -0.029148 0.015" quat="0.687228 0.687228 0.166487 0.166487"
                 mass="0.037" diaginertia="8.28004e-06 8.1598e-06 5.39516e-06" />
-              <joint name="if_pip" class="pip" />
+              <joint name="if_pip" class="pip" armature="0.0034407223" frictionloss="0.0092762406" />
               <geom name="if_md_visual" pos="0.0211 -0.0084 0.0097" quat="2.67949e-08 -1 0 0"
                 class="visual" mesh="medial" />
               <geom name="if_md_collision_1" fromto="-0.004 -0.02 0.006 -0.004 -0.02 0.024" class="plate" />
@@ -347,7 +354,7 @@ Naming Conventions
                 <inertial pos="-0.0008794 -0.027019 0.014594"
                   quat="0.702905 0.710643 -0.0212937 -0.0214203" mass="0.016"
                   diaginertia="3.71863e-06 3.02396e-06 1.6518e-06" />
-                <joint name="if_dip" class="dip" />
+                <joint name="if_dip" class="dip" armature="0.0018200508" frictionloss="0.0037553468" />
                 <geom name="if_ds_visual" pos="0.0132 -0.0061 0.0144" quat="2.67949e-08 1 0 0"
                   class="visual" mesh="distal" />
                 <geom name="if_ds_collision_1" fromto="-0.006 -0.017 0.004 -0.006 -0.017 0.026"
@@ -374,7 +381,7 @@ Naming Conventions
         <body name="mf_bs" pos="-0.0071 -0.0224 -0.0187" quat="0.500003 0.5 0.5 -0.499997">
           <inertial pos="-0.022516 0.033882 0.016359" quat="0.388092 0.677951 -0.247713 0.573067"
             mass="0.044" diaginertia="1.74972e-05 1.61504e-05 7.21342e-06" />
-          <joint name="mf_mcp" class="mcp" />
+          <joint name="mf_mcp" class="mcp" armature="0.0057518147" frictionloss="0.03" />
           <geom name="mf_bs_visual" pos="0.0084 0.0077 0.01465" quat="1 0 0 0" class="visual"
             mesh="base" />
           <geom name="mf_bs_collision_1" fromto="0.006 0.018 0.0017 0.006 0.018 0.0277" class="plate" />
@@ -392,7 +399,7 @@ Naming Conventions
           <body name="mf_px" pos="-0.0122 0.0381 0.0145" quat="0.500003 -0.5 -0.499997 0.5">
             <inertial pos="0.0075 -0.0002 -0.011" quat="0 0.707107 0 0.707107" mass="0.032"
               diaginertia="4.8853e-06 4.3733e-06 3.0933e-06" />
-            <joint name="mf_rot" class="rot" />
+            <joint name="mf_rot" class="rot" armature="0.0013434412" frictionloss="0.0069709776" />
             <geom name="mf_px_visual" pos="0.0096 0.0003 0.0007" quat="0.500003 -0.5 -0.5 -0.499997"
               class="visual" mesh="proximal" />
             <geom name="mf_px_collision" fromto="0.0025 -0.0002 -0.011 0.0125 -0.0002 -0.011"
@@ -401,7 +408,7 @@ Naming Conventions
             <body name="mf_md" pos="0.015 0.0143 -0.013" quat="0.500003 0.5 -0.5 0.499997">
               <inertial pos="0.0054215 -0.029148 0.015" quat="0.687228 0.687228 0.166487 0.166487"
                 mass="0.037" diaginertia="8.28004e-06 8.1598e-06 5.39516e-06" />
-              <joint name="mf_pip" class="pip" />
+              <joint name="mf_pip" class="pip" armature="0.0032839931" frictionloss="0.010750606" />
               <geom name="mf_md_visual" pos="0.0211 -0.0084 0.0097" quat="1.32679e-06 -1 0 0"
                 class="visual" mesh="medial" />
               <geom name="mf_md_collision_1" fromto="-0.004 -0.02 0.006 -0.004 -0.02 0.024" class="plate" />
@@ -418,7 +425,7 @@ Naming Conventions
                 <inertial pos="-0.0008794 -0.027019 0.014594"
                   quat="0.702905 0.710643 -0.0212937 -0.0214203" mass="0.016"
                   diaginertia="3.71863e-06 3.02396e-06 1.6518e-06" />
-                <joint name="mf_dip" class="dip" />
+                <joint name="mf_dip" class="dip" armature="0.0036075876" frictionloss="0.022535334" />
                 <geom name="mf_ds_visual" pos="0.0132 -0.0061 0.0145" quat="1.32679e-06 1 0 0"
                   class="visual" mesh="distal" />
                 <geom name="mf_ds_collision_1" fromto="-0.006 -0.017 0.004 -0.006 -0.017 0.026"
@@ -444,7 +451,7 @@ Naming Conventions
         <body name="rf_bs" pos="-0.00709 -0.0678 -0.0187" quat="0.500003 0.5 0.5 -0.499997">
           <inertial pos="-0.022516 0.033882 0.016359" quat="0.388092 0.677951 -0.247713 0.573067"
             mass="0.044" diaginertia="1.74972e-05 1.61504e-05 7.21342e-06" />
-          <joint name="rf_mcp" class="mcp" />
+          <joint name="rf_mcp" class="mcp" armature="0.0049912774" frictionloss="0.03" />
           <geom name="rf_bs_visual" pos="0.0084 0.0077 0.01465" quat="1 0 0 0" class="visual"
             mesh="base" />
           <geom name="rf_bs_collision_1" fromto="0.006 0.018 0.0017 0.006 0.018 0.0277" class="plate" />
@@ -462,7 +469,7 @@ Naming Conventions
           <body name="rf_px" pos="-0.0122 0.0381 0.0145" quat="0.500003 -0.5 -0.499997 0.5">
             <inertial pos="0.0075 -0.0002 -0.011" quat="0 0.707107 0 0.707107" mass="0.032"
               diaginertia="4.8853e-06 4.3733e-06 3.0933e-06" />
-            <joint name="rf_rot" class="rot" />
+            <joint name="rf_rot" class="rot" armature="0.0066153221" frictionloss="0.023999829" />
             <geom name="rf_px_visual" pos="0.0096 0.0003 0.0007" quat="0.500003 -0.5 -0.5 -0.499997"
               class="visual" mesh="proximal" />
             <geom name="rf_px_collision" fromto="0.0025 -0.0002 -0.011 0.0125 -0.0002 -0.011"
@@ -471,7 +478,7 @@ Naming Conventions
             <body name="rf_md" pos="0.015 0.0143 -0.013" quat="0.500003 0.5 -0.5 0.499997">
               <inertial pos="0.0054215 -0.029148 0.015" quat="0.687228 0.687228 0.166487 0.166487"
                 mass="0.037" diaginertia="8.28004e-06 8.1598e-06 5.39516e-06" />
-              <joint name="rf_pip" class="pip" />
+              <joint name="rf_pip" class="pip" armature="0.0033156398" frictionloss="0.0080711579" />
               <geom name="rf_md_visual" pos="0.0211 -0.0084 0.0097" quat="0 -1 0 0" class="visual"
                 mesh="medial" />
               <geom name="rf_md_collision_1" fromto="-0.004 -0.02 0.006 -0.004 -0.02 0.024" class="plate" />
@@ -488,7 +495,7 @@ Naming Conventions
                 <inertial pos="-0.0008794 -0.027019 0.014594"
                   quat="0.702905 0.710643 -0.0212937 -0.0214203" mass="0.016"
                   diaginertia="3.71863e-06 3.02396e-06 1.6518e-06" />
-                <joint name="rf_dip" class="dip" />
+                <joint name="rf_dip" class="dip" armature="0.0018132762" frictionloss="0.0058814157" />
                 <geom name="rf_ds_visual" pos="0.0132 -0.0061 0.0145" quat="0 1 0 0" class="visual"
                   mesh="distal" />
                 <geom name="rf_ds_collision_1" fromto="-0.006 -0.017 0.004 -0.006 -0.017 0.026"
@@ -514,7 +521,7 @@ Naming Conventions
         <body name="th_mp" pos="-0.0693 -0.0012 -0.0216" quat="0.707109 0 0.707105 0">
           <inertial pos="0.0075 -0.0002 -0.011" quat="0 0.707107 0 0.707107" mass="0.032"
             diaginertia="4.8853e-06 4.3733e-06 3.0933e-06" />
-          <joint name="th_cmc" class="thumb_cmc" />
+          <joint name="th_cmc" class="thumb_cmc" armature="0.0062047208" frictionloss="0.016839513" />
           <geom name="th_mp_visual" pos="-0.0053 0.0003 0.00078" quat="0.500003 -0.5 -0.5 -0.499997"
             class="visual" mesh="proximal" />
           <geom name="th_mp_collision" fromto="-0.0125 -0.0002 -0.011 -0.0025 -0.0002 -0.011"
@@ -523,7 +530,7 @@ Naming Conventions
           <body name="th_bs" pos="0 0.0143 -0.013" quat="0.500003 0.5 -0.5 0.499997">
             <inertial pos="0 0 -0.0070806" quat="0.707107 0.707107 0 0" mass="0.003"
               diaginertia="6.1932e-07 5.351e-07 2.1516e-07" />
-            <joint name="th_axl" class="thumb_axl" />
+            <joint name="th_axl" class="thumb_axl" armature="0.0025450952" frictionloss="0.02002256" />
             <!-- <geom name="th_bs_collision_1" pos="0.01196 0 -0.0158" quat="0.707109 0.707105 0 0"
               type="mesh" contype="0" conaffinity="0" group="1" density="0" mesh="thumb_base" /> -->
             <!-- <geom name="th_bs_collision_2" size="0.009 0.0165 0.002" pos="0 0 -0.0015"
@@ -535,7 +542,7 @@ Naming Conventions
               <inertial pos="-0.0020593 0.015912 -0.013733"
                 quat="0.698518 0.697382 -0.104933 0.121324" mass="0.038"
                 diaginertia="9.87104e-06 9.32653e-06 4.36203e-06" />
-              <joint name="th_mcp" class="thumb_mcp" />
+              <joint name="th_mcp" class="thumb_mcp" armature="0.0023569918" frictionloss="0.0080844976" />
               <geom name="th_px_visual" pos="0.0439 0.0579 -0.0086" quat="1 0 0 0" class="visual"
                 mesh="thumb_proximal" />
               <geom name="th_px_collision_1" fromto="0 0.0015 -0.014 0 0.0195 -0.014" size="0.011" class="motor" />
@@ -552,7 +559,7 @@ Naming Conventions
                 <inertial pos="0.00096191 -0.024203 -0.014419"
                   quat="0.35287 0.311272 -0.632839 0.614904" mass="0.049"
                   diaginertia="2.08591e-05 2.0402e-05 4.71335e-06" />
-                <joint name="th_ipl" class="thumb_ipl" />
+                <joint name="th_ipl" class="thumb_ipl" armature="0.0024905072" frictionloss="0.0069194577" />
                 <geom name="th_ds_visual" pos="0.0625 0.0784 0.0489" quat="1 0 0 0" class="visual"
                   mesh="thumb_distal" />
                 <geom name="th_ds_collision_1" fromto="0 -0.0155 -0.015 0 -0.0015 -0.015"
