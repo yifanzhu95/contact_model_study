@@ -45,9 +45,15 @@ EVAL_SIMS = {"mujoco": _mujoco, "pinocchio": _pinocchio, "drake": _drake}
 #: GPU contact models usable as the eval simulator, by preset name.
 EVAL_PRESETS = ("M1", "M2", "M3", "M4", "M5", "M6")
 
-#: Config fields set on a GPU eval preset on top of the preset itself. Empty:
-#: the per-world contact and constraint buffers already cover the eval scenes.
-EVAL_PRESET_OVERRIDES: dict = {}
+#: Config fields set on a GPU eval preset on top of the preset itself, by model.
+#: The per-world contact and constraint buffers already cover the eval scenes.
+#: M5: PADMM's 200-iteration cap leaves a few hard thumb-contact steps
+#: unconverged, and on the calibrated hand (2026-12-21) about 2% of held states
+#: then spike a thumb joint to 30 rad/s to 1e6 rad/s within 96 ms, flinging the object.
+#: Every spike was on such a step; with a 1000 cap none spiked (3072 recorded
+#: states, all three objects), and a step still averages ~60 iterations.
+#: Only the eval sim gets it: M5 as a rollout model keeps its preset.
+EVAL_PRESET_OVERRIDES: dict[str, dict] = {"M5": {"padmm_max_iterations": 1000}}
 
 
 def evalSimNames() -> list[str]:
@@ -76,7 +82,7 @@ def evalSimConfig(name: str, timestep: float, task=None):
         from ContactModelStudy.Utils.ContactModelPresets import getContactModel
         model = getContactModel(name)
         return model.simulatorClass.__name__, model.makeConfig(task, timestep=timestep,
-                                                               **EVAL_PRESET_OVERRIDES)
+                                                               **EVAL_PRESET_OVERRIDES.get(name, {}))
     sim_cls, cfg_cls = EVAL_SIMS[name]()
     return sim_cls.__name__, cfg_cls(timestep=timestep)
 
@@ -103,6 +109,6 @@ def makeEvalSim(name: str, xml: str, timestep: float, task=None) -> Simulator:
         from ContactModelStudy.Simulators.SingleWorld import SingleWorld
         from ContactModelStudy.Utils.ContactModelPresets import GetContactModelSim
         return SingleWorld(GetContactModelSim(name, xml, N=1, task=task, timestep=timestep,
-                                              **EVAL_PRESET_OVERRIDES))
+                                              **EVAL_PRESET_OVERRIDES.get(name, {})))
     sim_cls, cfg_cls = EVAL_SIMS[name]()
     return sim_cls(xml, cfg_cls(timestep=timestep))

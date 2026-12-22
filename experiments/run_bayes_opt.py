@@ -31,9 +31,17 @@ On the HPC, ``hpc/submit_bayes_opt.sh`` submits one array task per row.
 Objective (minimized), the old ``run_bayes_opt.py``'s::
 
     J_model = -w_success * success_rate + w_cost * mean normalized final goal error
+              + w_smooth * mean normalized command jitter
 
 The goal error is each final error divided by the task's success threshold,
 summed, clipped at ``err_clip`` and divided by it, so both terms are in [0, 1].
+The command jitter is each episode's ``u_change_rms`` (the RMS change of the
+servo targets between control steps; see ``EpisodeRecorder.GenerateSummary``)
+divided by ``smooth_ref`` and clipped at 1, so it is in [0, 1] too. With a low
+MPPI temperature the weight falls on one sample and the fingers twitch by about
+the noise every step (~0.1 rad at noise 0.05); averaging many samples brings it
+to ~0.02-0.03. Episodes without it (fewer than two steps, or an error) count 1.
+``w_smooth`` defaults to 0, which leaves J as it was.
 An episode that raised counts as a failure with the worst error. With several
 models, ``model_agg`` folds their J: ``mean``, or ``worst`` (the largest).
 
@@ -60,7 +68,7 @@ Every dimension is log-uniform.
 
 Models and objective: ``rollout_models`` (``"M1 M2 M3 M4"``; blank: the driver
 default), ``model_agg`` (``mean``), ``w_success`` (1), ``w_cost`` (0.1),
-``err_clip`` (250).
+``err_clip`` (250), ``w_smooth`` (0) and ``smooth_ref`` (0.1 rad).
 
 Optimizer: ``n_calls`` (100 trials, including seeds and resumed ones),
 ``n_initial_points`` (10 random trials, less one per seed), ``acq_func``
@@ -133,7 +141,7 @@ ACQ_FUNCS = ("gp_hedge", "EI", "LCB", "PI")
 BO_COLUMNS = (
     "rollout_models", "model_agg", "opt_weights", "temperature_range", "noise_sigma_range",
     "per_model_temperature", "per_model_noise_sigma", "n_calls", "n_initial_points", "acq_func", "bo_seed",
-    "w_success", "w_cost", "err_clip", "trials_in_flight",
+    "w_success", "w_cost", "err_clip", "w_smooth", "smooth_ref", "trials_in_flight",
     "seed_defaults", "seed_points", "seed_from", "seed_top_k",
 )
 OWN_COLUMNS = ("label",) + BO_COLUMNS
@@ -202,6 +210,8 @@ class CellSpec:
     w_cost: float
     err_clip: float
     trials_in_flight: int | None
+    w_smooth: float = 0.0
+    smooth_ref: float = 0.1
     seeds: list[Seed] = field(default_factory=list)
 
     @property
@@ -405,11 +415,15 @@ def parseCell(row: dict[str, str], csv_dir: Path, cell_dir: Path) -> CellSpec:
         w_success=_float(row.get("w_success", "1.0"), "w_success"),
         w_cost=_float(row.get("w_cost", "0.1"), "w_cost"),
         err_clip=_float(row.get("err_clip", "250"), "err_clip"),
+        w_smooth=_float(row.get("w_smooth", "0"), "w_smooth"),
+        smooth_ref=_float(row.get("smooth_ref", "0.1"), "smooth_ref"),
         trials_in_flight=(_int(row["trials_in_flight"], "trials_in_flight", 1)
                           if "trials_in_flight" in row else None),
     )
     if spec.err_clip <= 0:
         raise ValueError(f"err_clip must be > 0, got {spec.err_clip:g}")
+    if spec.smooth_ref <= 0 or spec.w_smooth < 0:
+        raise ValueError(f"need smooth_ref > 0 and w_smooth >= 0, got {spec.smooth_ref:g} and {spec.w_smooth:g}")
     spec.seeds = buildSeeds(spec, row, csv_dir)
     if spec.n_calls < len(spec.seeds):
         raise ValueError(f"n_calls {spec.n_calls} is less than the {len(spec.seeds)} seeds")
@@ -532,11 +546,18 @@ def scoreModel(summaries: list[dict], spec: CellSpec) -> dict:
     steps = [s["steps_to_success"] for s in ok if s.get("steps_to_success") is not None]
     rate = n_success / n if n else 0.0
     err = float(np.mean(errs)) if errs else 1.0
+    jit = [min(float(s["u_change_rms"]) / spec.smooth_ref, 1.0)
+           if s.get("finish_reason") != "error" and s.get("u_change_rms") is not None else 1.0
+           for s in summaries]
+    jitter = float(np.mean(jit)) if jit else 1.0
+    rms = [float(s["u_change_rms"]) for s in ok if s.get("u_change_rms") is not None]
     return {"n_episodes": n, "n_success": n_success, "n_errors": n - len(ok), "success_rate": rate,
             "mean_norm_goal_err": err,
             "mean_steps_to_success": float(np.mean(steps)) if steps else None,
             "mean_goals_reached": float(np.mean([s.get("goals_reached", 0) for s in summaries])) if n else 0.0,
-            "objective": -spec.w_success * rate + spec.w_cost * err}
+            "mean_norm_jitter": jitter,
+            "mean_u_change_rms": float(np.mean(rms)) if rms else None,
+            "objective": -spec.w_success * rate + spec.w_cost * err + spec.w_smooth * jitter}
 
 
 def foldModels(per_model: dict[str, dict], how: str) -> float:
@@ -659,6 +680,7 @@ def saveTrial(spec: CellSpec, pool_args, cell_dir: Path, trial: _Trial, per_mode
         "per_model": per_model, "n_episodes": n,
         "success_rate": sum(v["n_success"] for v in per_model.values()) / n if n else 0.0,
         "mean_norm_goal_err": float(np.mean([v["mean_norm_goal_err"] for v in per_model.values()])),
+        "mean_norm_jitter": float(np.mean([v.get("mean_norm_jitter", 1.0) for v in per_model.values()])),
         "wall_s": round(time.time() - trial.t0, 1),
         "host": os.uname().nodename, "slurm_job": os.environ.get("SLURM_JOB_ID"),
     }
@@ -789,7 +811,7 @@ def runCell(index: int, row: dict[str, str], csv_dir: Path, outdir: Path, overwr
         best = min(done, key=lambda d: d["objective"])
         models = "  ".join(f"{m} {v['objective']:+.3f}" for m, v in per_model.items()) if len(per_model) > 1 else ""
         print(f"[trial {t.index:03d}] J={J:+.4f}  success {record['success_rate']:.0%}  "
-              f"goal err {record['mean_norm_goal_err']:.3f}  {models}  ({record['wall_s']:.0f} s; "
+              f"goal err {record['mean_norm_goal_err']:.3f}  jitter {record['mean_norm_jitter']:.2f}  {models}  ({record['wall_s']:.0f} s; "
               f"{len(done)}/{spec.n_calls} done, best J={best['objective']:+.4f} at trial {best['trial']})")
 
     with sigtermAsInterrupt():
@@ -906,7 +928,8 @@ def summarize(csv_path: Path, rows: list[dict], outdir: Path) -> Path | None:
         for t in trials:
             entry = {"cell": i, "cell_name": name, **row, "trial": t["trial"], "rank": t.get("rank"),
                      "source": t["source"], "objective": t["objective"], "success_rate": t["success_rate"],
-                     "mean_norm_goal_err": t["mean_norm_goal_err"], "n_episodes_run": t["n_episodes"],
+                     "mean_norm_goal_err": t["mean_norm_goal_err"], "mean_norm_jitter": t.get("mean_norm_jitter"),
+                     "n_episodes_run": t["n_episodes"],
                      "wall_s": t.get("wall_s"),
                      **{f"x_{k}": v for k, v in t["params"].items()},
                      **{f"{m}_objective": v["objective"] for m, v in t["per_model"].items()},

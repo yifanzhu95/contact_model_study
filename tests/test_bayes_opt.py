@@ -200,8 +200,24 @@ def test_scoring_and_folding(tmp_path):
     assert m["mean_norm_goal_err"] == pytest.approx(err)
     assert m["objective"] == pytest.approx(-1 / 3 + 0.1 * err)
     assert bo.normalizedGoalError({"pos": 1e9}, thr, 250) == 1.0
+    assert m["mean_norm_jitter"] == 1.0                 # no u_change_rms: counted as the worst
     per = {"M2": {"objective": -0.5}, "M3": {"objective": 0.1}}
     assert bo.foldModels(per, "mean") == pytest.approx(-0.2) and bo.foldModels(per, "worst") == 0.1
+
+
+def test_jitter_penalty(tmp_path):
+    s = cell(tmp_path, opt_weights="w_quat", w_smooth="0.5", smooth_ref="0.1")
+    ok = {k: 0 for k in s.thresholds}
+    eps = [{"finish_reason": "timeout", "success": True, "goal_errors_end": ok, "u_change_rms": 0.02},
+           {"finish_reason": "timeout", "success": True, "goal_errors_end": ok, "u_change_rms": 0.5},
+           {"finish_reason": "timeout", "success": True, "goal_errors_end": ok}]
+    m = bo.scoreModel(eps, s)
+    jitter = (0.2 + 1.0 + 1.0) / 3                      # clipped at 1; missing counts 1
+    assert m["mean_norm_jitter"] == pytest.approx(jitter) and m["mean_u_change_rms"] == pytest.approx(0.26)
+    assert m["objective"] == pytest.approx(-1 + 0.5 * jitter)
+    assert bo.scoreModel(eps, cell(tmp_path, opt_weights="w_quat"))["objective"] == pytest.approx(-1)
+    with pytest.raises(ValueError, match="smooth_ref"):
+        cell(tmp_path, opt_weights="w_quat", smooth_ref="0")
 
 
 # -- the optimizer -----------------------------------------------------------------------

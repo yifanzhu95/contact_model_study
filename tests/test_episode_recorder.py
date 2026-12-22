@@ -177,10 +177,12 @@ def test_generate_summary(setup, tmp_path):
     assert s["plan_s_first"] == 1.0 and s["plan_s_max"] == 0.04
     assert np.isclose(s["plan_s_mean"], (0.02 + 0.03 + 0.04 * 2) / 4)
     assert s["video"] == "v.mp4" and s["n_steps"] == 5
+    assert s["u_change_rms"] == 0.0                     # the same action every step
     # Episode 1: a failure before any step.
     rec.episodeFinished("failure")
     z = rec.GenerateSummary(-1)
     assert z["failed"] and not z["success"] and z["n_steps"] == 0 and z["plan_s_mean"] is None
+    assert z["u_change_rms"] is None
     assert z["goal_errors_start"] == z["goal_errors_end"]
     b = rec.GenerateSummary()
     assert (b["n_episodes"], b["n_success"], b["n_failed"], b["success_rate"]) == (2, 1, 1, 0.5)
@@ -249,3 +251,15 @@ def test_step_saving_off_keeps_only_the_summary(setup, tmp_path):
     assert [p.name for p in tmp_path.iterdir()] == ["run.json"]
     e = EpisodeReplayer(out)[0]
     assert len(e) == STEPS and not e.has_steps
+
+
+def test_u_change_rms_counts_every_step_kept_or_not(setup):
+    ev, _, sim, planner = setup
+    rec = EpisodeRecorder(ev, sim, planner, steps=StepSaving(enabled=False))
+    q0, v0, u0 = ev.getInitialState()
+    sim.SetState(q0, v0)
+    u0 = np.asarray(u0, float)
+    for k in range(4):                                  # +0.1 on every actuator, then back
+        rec.recordStateAndAction(q0, v0, u0 + 0.1 * (k % 2))
+    rec.episodeFinished("timeout")
+    assert rec.GenerateSummary(-1)["u_change_rms"] == pytest.approx(0.1)

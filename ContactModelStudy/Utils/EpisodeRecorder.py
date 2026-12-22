@@ -196,6 +196,11 @@ class _Episode:
     finish_reason: str | None = None
     #: Caller-supplied extras (a video path, the settle time, ...).
     extra: dict = field(default_factory=dict)
+    #: Every step's action, kept or not, folded into the action-change RMS:
+    #: the last action, and the sum and count of squared per-actuator changes.
+    u_last: np.ndarray | None = None
+    du_sq_sum: float = 0.0
+    du_count: int = 0
 
     def closeLastStep(self, q: np.ndarray, q_dot: np.ndarray) -> None:
         """Give the last kept step, if it was the latest step, the state that followed it."""
@@ -355,6 +360,13 @@ class EpisodeRecorder:
             ep.noise_seed = int(start["noise_seed"])
         pt = np.nan if planning_time is None else float(planning_time)
         ep.planning_times.append(pt)
+        u_now = np.asarray(U, dtype=np.float64).ravel()
+        if ep.u_last is not None and ep.u_last.shape == u_now.shape:
+            d = u_now - ep.u_last
+            if np.isfinite(d).all():
+                ep.du_sq_sum += float(d @ d)
+                ep.du_count += d.size
+        ep.u_last = u_now
         if self.steps.keeps(ep.n_steps):
             u = np.asarray(U, dtype=np.float64).ravel()
             nan = np.full(u.shape, np.nan)
@@ -451,6 +463,11 @@ class EpisodeRecorder:
           kernel compilation and graph capture, so mean and max leave it out
           when there is more than one;
         * ``noise_seed``: the planner's noise seed, when it reports one;
+        * ``u_change_rms``: the RMS change of the applied action between
+          consecutive steps, over every actuator and step, kept or not (rad
+          for the LEAP position servos); ``None`` with fewer than two steps.
+          How much the command jitters: an MPPI whose weight falls on one
+          sample moves it by about the noise each step;
         * whatever was passed to ``episodeFinished`` as ``extra``.
 
         The batch summary has the counts (``n_episodes``, ``finish_reasons``,
@@ -496,6 +513,7 @@ class EpisodeRecorder:
             "plan_s_mean": float(rest.mean()) if rest.size else None,
             "plan_s_max": float(rest.max()) if rest.size else None,
             "noise_seed": ep.noise_seed,
+            "u_change_rms": float(np.sqrt(ep.du_sq_sum / ep.du_count)) if ep.du_count else None,
         }
         summary.update(ep.extra)
         return summary

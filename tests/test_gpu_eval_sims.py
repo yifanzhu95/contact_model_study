@@ -54,6 +54,14 @@ def test_eval_config_carries_the_task_tuning():
     assert evalSimConfig("mujoco", DT, task=Tuned()) == evalSimConfig("mujoco", DT)
 
 
+def test_only_the_m5_eval_sim_gets_the_higher_padmm_cap():
+    # At the preset's 200, unconverged thumb-contact steps fling the object
+    # (see EVAL_PRESET_OVERRIDES); the rollout preset is left alone.
+    from ContactModelStudy.Utils.ContactModelPresets import getContactModel
+    assert evalSimConfig("M5", DT)[1].padmm_max_iterations == 1000
+    assert getContactModel("M5").makeConfig(None, timestep=DT).padmm_max_iterations == 200
+
+
 @pytest.fixture(scope="module")
 def sims():
     """Each preset's eval sim, built on first use and shared across the tests."""
